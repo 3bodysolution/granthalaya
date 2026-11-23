@@ -170,7 +170,7 @@ const line = d.cardLine ? { text: d.cardLine, source: d.title } : undefined;
   image={d.private || profile.is_private ? undefined : `/og/e/${profile.username}/${slug}.png`}>
   {d.type !== 'essay' ? (
     <>
-      <div class="art melt banner settle bleed" style="--day: url(/art/library-day.webp); --night: url(/art/library-night.webp)" aria-hidden="true"></div>
+      <div class="artclip bleed"><div class="art melt banner settle" style="--day: url(/art/library-day.webp); --night: url(/art/library-night.webp)" aria-hidden="true"></div></div>
 
       <section class="pad top">
         <div class="side">

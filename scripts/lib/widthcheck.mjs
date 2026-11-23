@@ -63,19 +63,31 @@ export async function measure(page, width) {
   }, width);
 }
 
-// Loads each path at each width with the Pixel 7 profile. Returns [{ path, width, ...measure }]
-export async function checkWidth(base, paths, { widths = PHONE_WIDTHS, devices: names = PHONE_DEVICES } = {}) {
+// Holds every CSS animation at its first frame, from the moment the page starts loading. An entrance animation that starts
+// enlarged (scale 1.04) or off to one side can be wider than the screen for a second and be gone before a normal measure.
+// Delays are dropped too, so an animation without a "backwards" fill is also measured at its first frame.
+export const holdFirstFrame = (ctx) => ctx.addInitScript(() => {
+  const s = new CSSStyleSheet();
+  s.replaceSync('*, *::before, *::after { animation-play-state: paused !important; animation-delay: 0s !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
+});
+
+// Loads each path at each width with each phone's profile. Returns [{ path, width, ...measure }]
+// hold: true keeps every animation at its first frame (see holdFirstFrame); `held` is how many were holding.
+export async function checkWidth(base, paths, { widths = PHONE_WIDTHS, devices: names = PHONE_DEVICES, hold = false } = {}) {
   const devs = await launchDevices(names), out = [];
   for (const dev of devs) {
     for (const width of widths) {
-      const ctx = await dev.make(width); const page = await ctx.newPage();
+      const ctx = await dev.make(width); if (hold) await holdFirstFrame(ctx);
+      const page = await ctx.newPage();
       for (const path of paths) {
         try {
-          await page.goto(base + path, { waitUntil: 'load', timeout: 45000 });
+          const r = await page.goto(base + path, { waitUntil: 'load', timeout: 45000 });
           await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
           await page.waitForTimeout(400);
-          out.push({ device: dev.name, note: dev.note, path, width, ...(await measure(page, width)) });
-        } catch (e) { out.push({ device: dev.name, note: dev.note, path, width, error: String(e.message).slice(0, 160) }); }
+          const held = hold ? await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'paused').length) : undefined;
+          out.push({ device: dev.name, note: dev.note, path, width, status: r?.status(), hold, held, ...(await measure(page, width)) });
+        } catch (e) { out.push({ device: dev.name, note: dev.note, path, width, hold, error: String(e.message).slice(0, 160) }); }
       }
       await ctx.close();
     }
@@ -92,12 +104,19 @@ export async function phonePages(base, user = 'sarthak') {
   return ['/', '/films/', '/books/', '/essays/', film, book, `/@${user}/`, entry, `/@${user}/collections/`, `/@${user}/reviews/`].filter(Boolean);
 }
 
+// The pages with a painting that moves in: the usual ones, plus an author page, About, and the 404, 500 and 503 pages.
+export async function heldPages(base, user = 'sarthak') {
+  const pages = await phonePages(base, user), book = pages.find((p) => p.startsWith('/book/'));
+  let author; try { author = book && (await (await fetch(base + book, { signal: AbortSignal.timeout(30000) })).text()).match(/href="(\/author\/[^"]+)"/)?.[1]; } catch { /* the author page is left out */ }
+  return [...pages, author, '/about/', '/this-page-does-not-exist/', '/500/', '/unavailable/'].filter(Boolean);
+}
+
 // Prints one line per page and, for a page that is too wide, the elements that stick out. Returns the failures.
 export function reportWidth(results, log = console.log) {
   const bad = [], notes = new Set(results.map((r) => r.note).filter(Boolean));
   for (const n of notes) log(`  NOTE    ${n}`);
   for (const r of results) {
-    const at = `${r.device} ${r.width}px`;
+    const at = `${r.device} ${r.width}px${r.hold ? ', animations held at their first frame' + (r.held === undefined ? '' : ` (${r.held})`) : ''}${r.status && r.status !== 200 ? `, page answered ${r.status}` : ''}`;
     if (r.error) { log(`  FAIL    ${r.path} on ${at}: could not load (${r.error})`); bad.push(r); continue; }
     if (r.over) {
       const names = r.offenders.slice(0, 4).map((o) => `${o.el} (right edge ${o.right}px, ${o.width}px wide)`).join('; ') || 'no single element found (check overflow on html/body)';

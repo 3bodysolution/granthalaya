@@ -155,6 +155,9 @@ html[data-theme="dark"] .art { background-image: var(--night); }
 .melt { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 78%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
         -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 78%, transparent), linear-gradient(to right, transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }
 .bleed { width: 100vw; margin-left: calc(50% - 50vw); }
+/* the frame around a painting that settles in: .settle starts it at 104%, and the frame keeps that inside, so a phone never sees a page wider than its screen */
+.artclip { overflow: clip; }
+.artclip.fill { position: absolute; inset: 0; }
 .credit { font-size: 11px; letter-spacing: .08em; color: var(--muted); }
 
 /* grid of covers */

@@ -13,7 +13,7 @@
 // Exit code: 1 when there are real problems, 2 when only outside services failed, 0 when all is good.
 import fs from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { checkWidth, phonePages, reportWidth } from './lib/widthcheck.mjs';
+import { checkWidth, heldPages, phonePages, reportWidth } from './lib/widthcheck.mjs';
 
 try {
   for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
@@ -115,7 +115,9 @@ head('2b. Phone width (Pixel 7 and iPhone 13 profiles, 360 and 390px)');
 {
   const wp = await phonePages(BASE, opt('--user', 'sarthak'));
   const res = await checkWidth(BASE, wp, { widths: [360, 390] });
-  for (const r of reportWidth(res)) fail(r.error ? `could not load on ${r.device} ${r.width}px (${r.error})` : `wider than the screen: ${Math.max(r.scrollWidth, r.innerWidth)}px on ${r.device} at ${r.width}px. Sticking out: ${r.offenders.slice(0, 3).map((o) => o.el + ' ' + o.right + 'px').join('; ') || 'unknown'}`, { check: '2b. Phone width', page: r.path, outside: !!r.error });
+  // the same pages (and the error pages) again with every animation held at its first frame, so one that starts too wide is caught every time
+  res.push(...await checkWidth(BASE, await heldPages(BASE, opt('--user', 'sarthak')), { widths: [360], hold: true }));
+  for (const r of reportWidth(res)) fail(r.error ? `could not load on ${r.device} ${r.width}px (${r.error})` : `wider than the screen: ${Math.max(r.scrollWidth, r.innerWidth)}px on ${r.device} at ${r.width}px${r.hold ? ' (animations held at their first frame)' : ''}. Sticking out: ${r.offenders.slice(0, 3).map((o) => o.el + ' ' + o.right + 'px').join('; ') || 'unknown'}`, { check: '2b. Phone width', page: r.path, outside: !!r.error });
 }
 
 head('3. Privacy (public key only)');
