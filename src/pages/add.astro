@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import { STATUSES, kindName } from '../lib/kinds';
 import { paletteFor } from '../lib/data';
+import { viaCover } from '../lib/images';
 import Star from '@tabler/icons/filled/star.svg';
 import StarHalf from '@tabler/icons/filled/star-half.svg';
 import Heart from '@tabler/icons/filled/heart.svg';
@@ -35,6 +36,8 @@ if (logId) {
   }
 }
 if (start.title) start.title.bg = paletteFor(start.title.title, start.title.color).bg;
+// a shop's cover is only ever shown through our own /api/cover
+if (start.title?.cover_url) start.title.cover_url = viaCover(start.title.cover_url);
 const kinds = (['book', 'film', 'tv', 'essay'] as const).map((k) => [k, k === 'essay' ? 'Essay' : kindName[k]]);
 const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 'Add to your shelf';
 ---
@@ -58,10 +61,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 
       <!-- 2. the details -->
       <form class="step" data-step="form" id="entry" novalidate>
-        <button type="button" class="linkbtn" id="startover">← Start over</button>
-        <div class="kinds" id="mkinds" role="tablist" aria-label="What is it" hidden>
-          {kinds.map(([k, label]) => <button type="button" role="tab" data-kind={k} aria-selected={k === start.kind ? 'true' : 'false'}>{label}</button>)}
-        </div>
+        <!-- the cover leads: a blurred copy of it fills the head of the card, the sharp cover and the title sit on top -->
+        <div class="ph" id="ph">
+          <span class="ph-bg" id="phbg" aria-hidden="true"><img id="phimg" alt="" hidden referrerpolicy="no-referrer" /></span>
+          <button type="button" class="linkbtn" id="startover">← Start over</button>
         <div class="preview">
           <span class="pc wash" id="pc"><img id="pcimg" alt="" hidden referrerpolicy="no-referrer" /></span>
           <div class="stack grow" style="gap: 6px">
@@ -83,6 +86,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
             </div>
             <button type="button" class="linkbtn sm" id="change">Change</button>
           </div>
+        </div>
+        </div>
+        <div class="kinds" id="mkinds" role="tablist" aria-label="What is it" hidden>
+          {kinds.map(([k, label]) => <button type="button" role="tab" data-kind={k} aria-selected={k === start.kind ? 'true' : 'false'}>{label}</button>)}
         </div>
 
         <div class="stack" style="gap: 10px">
@@ -195,9 +202,21 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add .linkbtn { align-self: flex-start; height: 36px; padding: 0; border: 0; background: transparent; color: var(--lat); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   #add .linkbtn.sm { height: 24px; font-size: 13px; }
   #add .linkbtn.danger { color: #B4473B; }
-  #add .preview { display: flex; gap: 16px; align-items: flex-start; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); }
-  #add .pc { position: relative; width: 72px; height: 108px; border-radius: 4px; flex-shrink: 0; overflow: hidden; }
+  /* the head of the card: the cover, blurred and dimmed, fills it edge to edge; the sharp cover and the title sit on top in light
+     text (so the night colours are used inside it in both themes, as over the paintings) */
+  #add[data-at="form"] > .h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #add .ph { position: relative; isolation: isolate; overflow: hidden; margin: -32px -32px 0; min-height: 290px; padding: 6px 24px 24px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; border-radius: 21px 21px 0 0; background: #2A2D33;
+    --bg:#15171B; --card:#1F2227; --ink:#ECE5D6; --muted:#D8D1C4; --line:rgba(236,229,214,.28); --soft:#24272D; --lat:#6CC9BF; color: #ECE5D6; }
+  #add .ph-bg { position: absolute; inset: -40px; z-index: -1; background: var(--pbg, #46525E); filter: brightness(.55); }
+  #add .ph-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(28px); }
+  #add .ph #startover { color: #ECE5D6; height: 44px; }
+  #add .ph #startover:hover { color: #FFFFFF; }
+  #add .ph .bare::placeholder { color: rgba(236, 229, 214, .6); }
+  #add .preview { display: flex; gap: 18px; align-items: flex-end; }
+  #add .pc { position: relative; width: 120px; height: 180px; border-radius: 6px; flex-shrink: 0; overflow: hidden; box-shadow: 0 20px 30px -10px rgba(0, 0, 0, .7); outline: 1px solid rgba(255, 255, 255, .12); outline-offset: -1px; }
   #add .pc img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+  #add .ph .pt { font-size: 32px; line-height: 1.05; }
+  #add .ph #pmeta { color: #D8D1C4; font-size: 15px; }
   #add .bare { width: 100%; border: 0; border-bottom: 1px dashed var(--line); background: transparent; color: var(--ink); font-family: inherit; font-size: 15px; padding: 4px 0; outline: none; }
   #add .bare:focus { border-bottom-color: var(--lat); }
   #add .pt { font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 22px; line-height: 1.15; }
@@ -245,6 +264,9 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   @media (max-width: 780px) {
     .wrap { padding-top: 16px; }
     #add.box { padding: 22px 16px; }
+    #add .ph { margin: -22px -16px 0; min-height: 250px; padding: 4px 16px 20px; }
+    #add .pc { width: 96px; height: 144px; }
+    #add .ph .pt { font-size: 26px; }
     #add .statuses { grid-template-columns: repeat(3, 1fr); }
     #add .dates { grid-template-columns: 1fr; }
   }
@@ -316,9 +338,13 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 
     // the chosen title, shown above the form
     function showPick(t: any) {
-      const p = $('pc'), img = $('pcimg') as HTMLImageElement;
+      const p = $('pc'), img = $('pcimg') as HTMLImageElement, blur = $('phimg') as HTMLImageElement;
       p.style.background = t.bg || '#46525E';
-      if (t.cover || t.cover_url) { img.src = t.cover || t.cover_url; img.hidden = false; img.onerror = () => (img.hidden = true); } else img.hidden = true;
+      $('ph').style.setProperty('--pbg', t.bg || '#46525E');
+      const src = t.cover || t.cover_url;
+      for (const im of [img, blur]) {
+        if (src) { im.src = src; im.hidden = false; im.onerror = () => (im.hidden = true); } else im.hidden = true;
+      }
       $('pk').textContent = `${({ book: 'Book', film: 'Film', tv: 'TV', essay: 'Essay' } as any)[t.kind]}${t.from && t.from !== 'you' ? ' | from ' + t.from : ''}`;
       $('ptitle').textContent = t.kind === 'tv' && t.season ? `${t.title}, season ${t.season}` : t.title;
       $('pmeta').textContent = [t.creator, t.year, t.pages ? `${t.pages} pages` : '', t.runtime && t.kind === 'film' ? `${t.runtime} min` : '', t.episodes ? `${t.episodes} episodes` : '', t.source && t.kind === 'essay' ? t.source : ''].filter((x, i, all) => x && all.indexOf(x) === i).join(' | ');   // (a site named twice is said once)
@@ -329,6 +355,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       $('mkinds').hidden = !isManual;
       if (isManual) {
         $('pc').style.background = '#46525E'; ($('pcimg') as HTMLImageElement).hidden = true;
+        $('ph').style.setProperty('--pbg', '#46525E'); ($('phimg') as HTMLImageElement).hidden = true;
         $('pk').textContent = `${({ book: 'Book', film: 'Film', tv: 'TV', essay: 'Essay' } as any)[kind]} | by hand`;
         $('fixed').hidden = true; $('editable').hidden = false;
         f('title').value = t?.title ?? ''; f('creator').value = t?.creator ?? '';
