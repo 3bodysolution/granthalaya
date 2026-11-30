@@ -5,14 +5,13 @@ import Tile from '../components/Tile.astro';
 import Face from '../components/Face.astro';
 import HomeWall from '../components/HomeWall.astro';
 import { loadWall } from '../lib/catalog/wall';
-import StatusTag from '../components/ui/StatusTag.astro';
-import { loadShelf, loadFeatured, href, short, fullTitle, profileHref, reviewsHref, shelfReviews, excerpt } from '../lib/data';
-import { statusLabel } from '../lib/kinds';
+import { loadShelf, loadFeatured, href, profileHref, shelfReviews } from '../lib/data';
 import { supabaseReady } from '../lib/supabase';
 import FrontRows from '../components/title/FrontRows.astro';
 import { homeRows, markRows } from '../lib/catalog/rows';
 import PosterRow from '../components/title/PosterRow.astro';
 import EssayCard from '../components/title/EssayCard.astro';
+import UpNext from '../components/home/UpNext.astro';
 import { themes } from '../lib/essays';
 import { essayMarks } from '../lib/catalog/onsite';
 export const prerender = false;
@@ -106,32 +105,7 @@ const features = [
             <div class="inline"><h2 class="eyebrow">{going.length ? 'Continue' : 'Up next'}</h2></div>
             <a class="small muted otd" data-otd={JSON.stringify(otd)} hidden></a>
           </div>
-          <div class="now">
-            {now.map((e) => (
-              <a href={href(e)} class="card lift nowcard">
-                <Cover entry={e} variant="swatch" w={84} h={126} />
-                <div class="stack grow" style="gap: 8px">
-                  <StatusTag status={e.data.status as any} label={statusLabel(e.data.type, e.data.status)} />
-                  <span class="serif nt">{fullTitle(e)}</span>
-                  <span class="small muted">{e.data.creator}{e.data.year ? ` | ${e.data.year}` : ''}</span>
-                  <span class="small muted" style="margin-top: auto">{e.data.status === 'want' ? `Saved ${short(e.data.date)}` : `Since ${short(e.data.started ?? e.data.date)}`}</span>
-                </div>
-              </a>
-            ))}
-            {now.length < 2 && (
-              <a href="/add/" class="card lift nowcard addcard">
-                <span class="plus" aria-hidden="true">+</span>
-                <div class="stack" style="gap: 6px"><span class="serif nt">Add something</span><span class="small muted">What are you reading or watching?</span></div>
-              </a>
-            )}
-            {latest && (
-              <a href={reviewsHref(me.username)} class="card lift nowcard stack" style="gap: 10px">
-                <p class="eyebrow" style="color: var(--moss)">Your latest review</p>
-                <p class="serif" style="margin: 0; font-size: 19px; line-height: 1.45">{latest.tagline || excerpt({ body: latest.text }, 120)}</p>
-                <span class="small muted" style="margin-top: auto"><em>{latest.entry.data.title}</em>{latest.season ? `, season ${latest.season}` : ''} | all reviews →</span>
-              </a>
-            )}
-          </div>
+          <UpNext now={now} latest={latest} username={me.username} />
         </section>
 
         {recent.length > 0 && (
@@ -185,13 +159,6 @@ const features = [
   .feat span { font-size: 14px; line-height: 1.5; color: var(--muted); }
   .block { padding-top: 60px; display: flex; flex-direction: column; gap: 24px; }
   .inline { display: flex; align-items: baseline; gap: 14px; }
-  .grow { flex-grow: 1; min-width: 0; }
-  .now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-  .nowcard { display: flex; gap: 20px; padding: 22px; }
-  .nowcard:hover { color: inherit; }
-  .nt { font-size: 20px; line-height: 1.2; }
-  .addcard { align-items: center; border-style: dashed; box-shadow: none; background: transparent; }
-  .plus { width: 84px; height: 126px; flex-shrink: 0; border-radius: 6px; border: 1.5px dashed var(--line); display: flex; align-items: center; justify-content: center; font-size: 34px; color: var(--muted); }
   .shelves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .shelfcard { padding: 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .shelfcard:hover { color: inherit; border-color: var(--lat); }
@@ -200,8 +167,6 @@ const features = [
   .covers { display: flex; gap: 10px; overflow: hidden; }
   .otd :global(em) { font-family: 'Fraunces Fix', Fraunces, Georgia, serif; color: var(--ink); }
   @media (max-width: 1100px) {
-    .now { grid-template-columns: 1fr 1fr; }
-    .now > :last-child { grid-column: 1 / -1; }
     .feats { grid-template-columns: 1fr 1fr; }
     .shelves { grid-template-columns: 1fr 1fr; }
   }
@@ -209,7 +174,7 @@ const features = [
     .block { padding-top: 44px; }
     .rows { gap: 36px; }
     .rows.block { padding-top: 44px; }
-    .now, .shelves, .feats { grid-template-columns: 1fr; }
+    .shelves, .feats { grid-template-columns: 1fr; }
     .rule .otd { display: none; }
   }
 </style>

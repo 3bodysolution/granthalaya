@@ -1,0 +1,91 @@
+---
+// Home, signed in: what you're in the middle of (or saved for next), a blank card to add something, and your latest review.
+// Cream index cards facing straight ahead, with a small stack of cards behind each, a strip of tape and typewriter labels; the
+// "Saved for later" cards are ruled. The cards are cream in light and dark alike, so their ink colours are fixed.
+import Cover from '../Cover.astro';
+import { href, short, fullTitle, reviewsHref, excerpt, type Entry } from '../../lib/data';
+import { statusLabel } from '../../lib/kinds';
+
+interface Props {
+  now: Entry[];
+  latest?: { tagline?: string | null; text: string; season?: number | null; entry: Entry } | null;
+  username: string;
+}
+const { now, latest, username } = Astro.props;
+const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#234F76', essay: '#46702F' };
+---
+<div class="now">
+  {now.map((e) => (
+    <a href={href(e)} class="ic">
+      <span class:list={['ic-front', e.data.status === 'want' && 'ruled']}>
+        <span class="tape" aria-hidden="true"></span>
+        <Cover entry={e} variant="swatch" w={60} h={90} />
+        <span class="ic-text">
+          <span class="ic-lbl" style={`color: ${ink[e.data.type] ?? '#234F76'}`}>{statusLabel(e.data.type, e.data.status)}</span>
+          <span class="ic-t">{fullTitle(e)}</span>
+          <span class="ic-m">{[e.data.creator, e.data.status === 'want' ? `saved ${short(e.data.date)}` : `since ${short(e.data.started ?? e.data.date)}`].filter(Boolean).join(' | ')}</span>
+        </span>
+      </span>
+    </a>
+  ))}
+  {now.length < 2 && (
+    <a href="/add/" class="ic ic-blank">
+      <span class="ic-front">
+        <span class="plus" aria-hidden="true">+</span>
+        <span class="ic-text"><span class="ic-t">Add something</span><span class="ic-m">What are you reading or watching?</span></span>
+      </span>
+    </a>
+  )}
+  {latest && (
+    <a href={reviewsHref(username)} class="ic">
+      <span class="ic-front col">
+        <span class="tape sky" aria-hidden="true"></span>
+        <span class="ic-lbl" style="color: #46702F">Your latest review</span>
+        <span class="ic-q">{latest.tagline || excerpt({ body: latest.text }, 120)}</span>
+        <span class="ic-m"><em>{latest.entry.data.title}</em>{latest.season ? `, season ${latest.season}` : ''} | all reviews →</span>
+      </span>
+    </a>
+  )}
+</div>
+
+<style>
+  .now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+  /* the scene leaves room on the right and below for the cards peeking out behind */
+  .ic { display: block; padding: 10px 12px 12px 0; color: #1F1C18; border-radius: 6px; }
+  .ic:hover { color: #1F1C18; }
+  .ic-front { position: relative; display: flex; gap: 16px; align-items: flex-start; box-sizing: border-box; min-height: 150px; height: 100%; padding: 24px 22px 18px; border-radius: 3px;
+    background: url(/img/paper-tooth.webp) 0 0 / 300px, #F4EAD8;
+    box-shadow: inset 0 0 0 1px rgba(90,70,40,.15), 3px 3px 0 -1px #E2D5BB, 3px 3px 0 0 rgba(90,70,40,.25), 6px 6px 0 -1px #D3C4A6, 6px 6px 0 0 rgba(90,70,40,.25), 9px 9px 0 -1px #C4B393, 9px 9px 0 0 rgba(90,70,40,.3), 0 22px 26px -14px rgba(0,0,0,.55);
+    transition: transform .2s ease, box-shadow .2s ease; }
+  .ic-front.col { flex-direction: column; gap: 0; }
+  /* ruled like a library card: blue lines every 28px */
+  .ic-front.ruled { background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(35,79,118,.18) 27px, rgba(35,79,118,.18) 28px), url(/img/paper-tooth.webp) 0 0 / 300px, #F4EAD8; }
+  .ic-blank .ic-front { align-items: center; background: url(/img/paper-tooth.webp) 0 0 / 300px, #EFE4CF; }
+  .ic:hover .ic-front { transform: translateY(-6px); }
+  .ic:active .ic-front { transform: translateY(-3px) scale(.985); }
+  .ic:focus-visible { outline: 2px solid var(--lat); outline-offset: 4px; }
+  .tape { position: absolute; top: -10px; left: 50%; width: 84px; height: 22px; margin-left: -42px; background: rgba(231,178,76,.55); transform: rotate(-3deg); pointer-events: none; }
+  .tape.sky { background: rgba(143,177,204,.55); transform: rotate(2deg); }
+  .ic-front :global(.cv) { flex: 0 0 auto; box-shadow: 2px 3px 6px rgba(0,0,0,.25); }
+  .ic-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ic-lbl { font-family: 'Courier Prime', ui-monospace, monospace; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+  .ic-t { font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 21px; line-height: 1.15; color: #1F1C18; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ic-m { font-family: 'Courier Prime', ui-monospace, monospace; font-size: 13px; color: #4A443D; overflow-wrap: anywhere; }
+  .ic-m em { font-family: 'Fraunces Fix', Fraunces, Georgia, serif; }
+  .ic-q { display: block; margin: 8px 0 10px; font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-style: italic; font-size: 21px; line-height: 1.3; color: #1F1C18; overflow-wrap: anywhere; }
+  .ic-front.col .ic-m { margin-top: auto; }
+  .plus { width: 60px; height: 60px; flex: 0 0 auto; border-radius: 50%; border: 2px dashed #0C615D; color: #0C615D; font-size: 34px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+  @media (max-width: 1100px) {
+    .now { grid-template-columns: 1fr 1fr; }
+    .now > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+  @media (max-width: 780px) {
+    .now { grid-template-columns: 1fr; gap: 22px; }
+    .ic-front { padding: 22px 18px 16px; }
+    .ic-t, .ic-q { font-size: 19px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ic-front { transition: none; }
+    .ic:hover .ic-front, .ic:active .ic-front { transform: none; }
+  }
+</style>
