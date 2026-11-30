@@ -150,16 +150,6 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         </div>
       </form>
 
-      <!-- 3. saved -->
-      <div class="step center" data-step="saved" role="status">
-        <div class="done-mark"><span class="ring"></span><span class="pop"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFFBF3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></span></div>
-        <h2 class="serif h">Saved</h2>
-        <p class="muted" id="savedmsg">It’s on your shelf.</p>
-        <div class="stack" style="gap: 10px; width: 100%">
-          <a class="btn primary big" id="viewlink" href="/">Open it</a>
-          <button class="btn big" type="button" id="another">Add another</button>
-        </div>
-      </div>
     </div>
   </section>
 </Base>
@@ -169,8 +159,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   .wrap { padding-top: 40px; }
   #add .h { margin: 0; font-weight: 400; font-size: clamp(28px, 4vw, 36px); line-height: 1.1; }
   #add .step { display: none; flex-direction: column; gap: 20px; }
-  #add[data-at="find"] [data-step="find"], #add[data-at="form"] [data-step="form"], #add[data-at="saved"] [data-step="saved"] { display: flex; animation: rise .5s var(--spring) backwards; }
-  #add[data-at="saved"] > .h { display: none; }
+  #add[data-at="find"] [data-step="find"], #add[data-at="form"] [data-step="form"] { display: flex; animation: rise .5s var(--spring) backwards; }
   #add .small { font-size: 13px; }
   #add .center { text-align: center; align-items: center; }
   #add .between { display: flex; justify-content: space-between; align-items: center; }
@@ -255,12 +244,41 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add[data-kind="tv"] .only-film:not(.only-tv) { display: none; }
   #add:not([data-status="done"]) .done-only { display: none; }
   #add[data-status="want"] .not-want { display: none; }
-  #add .done-mark { position: relative; width: 96px; height: 96px; margin-top: 20px; }
-  #add .done-mark span { position: absolute; inset: 0; border-radius: 48px; }
-  #add .ring { border: 2px solid var(--moss); animation: ring 1.2s var(--spring) .3s backwards; opacity: 0; }
-  #add .pop { background: var(--moss); display: flex; align-items: center; justify-content: center; animation: pop .6s var(--spring) backwards; }
-  @keyframes ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
-  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  /* after a save: the cover has flown, a dashed space is left where it was */
+  #add .pc.flown { background: transparent !important; box-shadow: none; outline: 2px dashed rgba(236, 229, 214, .35); outline-offset: -2px; }
+  #add .pc.flown img, #add .pc.flown::after { visibility: hidden; }
+  /* the paper plane (src/lib/plane.ts), the bump of My shelf, and the card that says it landed */
+  .plane { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; will-change: transform; }
+  .plane svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)); }
+  .nav a.plane-hit { color: var(--lat); animation: navhit .7s cubic-bezier(.3,1.6,.5,1) both; }
+  .nav a.plane-hit::after { transform: scaleX(1); }
+  @keyframes navhit { 35% { transform: scale(1.22); } }
+  .plane-badge { position: absolute; right: -26px; top: -10px; padding: 2px 7px; border-radius: 999px; background: var(--lat); color: var(--on-lat); font-size: 11px; font-weight: 700; letter-spacing: 0; line-height: 1.4; font-variant-numeric: tabular-nums; animation: badgepop .5s .1s cubic-bezier(.3,1.8,.5,1) both; pointer-events: none; }
+  @keyframes badgepop { from { transform: scale(0); } }
+  .landed { position: fixed; z-index: 65; right: var(--gut); top: 84px; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; display: flex; gap: 16px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 30px 50px -20px var(--shadow); color: var(--ink); animation: landin .55s cubic-bezier(.2,1.3,.4,1) both; }
+  .landed.leave { animation: landout .45s ease both; }
+  @keyframes landin { from { opacity: 0; transform: translateY(-18px) scale(.96); } }
+  @keyframes landout { to { opacity: 0; transform: translateY(-12px); } }
+  .landed-c { position: relative; width: 64px; height: 96px; flex: 0 0 auto; border-radius: 4px; overflow: hidden; outline: 1px solid rgba(0, 0, 0, .1); outline-offset: -1px; }
+  .landed-c img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .landed-b { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .landed-e { margin: 0; font-family: 'Courier Prime', ui-monospace, monospace; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--moss); }
+  .landed-t { margin: 0; font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
+  .landed-a { display: flex; gap: 6px; margin-top: 2px; font-size: 15px; }
+  .landed-a a, .landed-a button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-weight: 600; cursor: pointer; transition: background-color .2s ease, transform .2s ease; }
+  .landed-a button { margin-left: 0; color: var(--ink); font-weight: 500; }
+  .landed-a a { color: var(--lat); }
+  .landed-a a:hover, .landed-a button:hover { background: var(--soft); }
+  .landed-a a:active, .landed-a button:active { transform: scale(.97); }
+  @media (max-width: 780px) {
+    .landed { top: auto; right: 12px; left: 12px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); padding: 14px; gap: 14px; }
+    .landed-c { width: 52px; height: 78px; }
+    .landed-t { font-size: 18px; }
+    .plane-badge { right: -4px; top: -2px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landed, .landed.leave, .nav a.plane-hit, .plane-badge { animation: none; }
+  }
   @media (max-width: 780px) {
     .wrap { padding-top: 16px; }
     #add.box { padding: 22px 16px; }
@@ -274,6 +292,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 
 <script>
   import { navigate } from 'astro:transitions/client';
+  import { land } from '../lib/plane';
   type Kind = 'book' | 'film' | 'tv' | 'essay';
   const ICONS: Record<string, string> = {
     want: '<path d="M18 7v14l-6-4-6 4V7a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4z"/>',
@@ -442,7 +461,9 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     $('find').addEventListener('submit', (ev) => { ev.preventDefault(); clearTimeout(timer); search(); });
     $('manual').addEventListener('click', () => { pick = null; titleId = null; toForm({ title: ($('q') as HTMLInputElement).value.trim() }, true); });
     $('change').addEventListener('click', () => { if (start.mode === 'edit') return; at('find'); ($('q') as HTMLInputElement).focus(); });
-    $('startover').addEventListener('click', () => { if (start.mode === 'edit') { history.back(); return; } form.reset(); rating = 0; paintStars(); at('find'); });
+    $('startover').addEventListener('click', () => { if (start.mode === 'edit') { history.back(); return; }
+      if ($('pc').classList.contains('flown')) { location.href = '/add/'; return; }   /* after a save, a fresh card */
+      form.reset(); rating = 0; paintStars(); at('find'); });
     $('statuses').addEventListener('click', (ev) => { const b = (ev.target as Element).closest<HTMLElement>('[data-st]'); if (b) setStatus(b.dataset.st!); });
     root.querySelectorAll<HTMLButtonElement>('#stars button').forEach((b) => b.addEventListener('click', () => {
       const n = +b.dataset.n!;
@@ -451,7 +472,6 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     }));
     $('loved').addEventListener('click', () => { const v = $('loved').getAttribute('aria-pressed') !== 'true'; $('loved').setAttribute('aria-pressed', String(v)); });
     root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() - +b.dataset.day!); f('finished').value = iso(d); }));
-    $('another').addEventListener('click', () => { location.href = '/add/'; });
     $('remove')?.addEventListener('click', async () => {
       if (!confirmRemove()) return;
       const r = await fetch('/api/log', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: start.id }) }).then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site.' }));
@@ -492,9 +512,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       btn.disabled = false; btn.textContent = label;
       if (!r.ok) { err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
       if (start.mode === 'edit') { navigate(r.href); return; }
-      ($('viewlink') as HTMLAnchorElement).href = r.href;
-      $('savedmsg').textContent = 'It’s on your shelf.';
-      at('saved');
+      // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
+      btn.disabled = true; btn.textContent = 'Saved';
+      const shown = manual ? { title: f('title').value.trim(), cover: null } : pick ? { title: pick.kind === 'tv' && pick.season ? `${pick.title}, season ${pick.season}` : pick.title, cover: pick.cover } : { title: start.title?.title ?? '', cover: start.title?.cover_url };
+      land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href, onAnother: () => { location.href = '/add/'; } });
     });
 
     // starting point

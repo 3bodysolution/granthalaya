@@ -7,7 +7,7 @@ import { ensureFactsLater } from '../../lib/cards/tagline';
 import { statusFits, type Kind, type Status } from '../../lib/kinds';
 import { isPlainSave, isBareEntry } from '../../lib/saved';
 import { warmCover } from '../../lib/cards/covers';
-import { todayIST as today } from '../../lib/data';
+import { todayIST as today, paletteFor } from '../../lib/data';
 export const prerender = false;
 
 const rating = (v: unknown) => {
@@ -39,6 +39,14 @@ async function kindOf(ctx: APIContext, titleId: string): Promise<TitleBits | nul
 /** a TV show's own row (no season): it only takes "want to watch" */
 const wholeShow = (t: Pick<TitleBits, 'kind' | 'season'>) => t.kind === 'tv' && t.season == null;
 /** where an entry lives: a season is a part of its show's page */
+async /** the colour the Add page's paper plane is folded from: the cover's own stored colour, else its painted one ('*' so a database
+ *  without the cover colour column still answers) */
+async function planeColor(ctx: APIContext, titleId: string): Promise<string | null> {
+  const { data } = await ctx.locals.supabase.from('titles').select('*').eq('id', titleId).maybeSingle<any>();
+  if (!data) return null;
+  if (typeof data.cover_color === 'string' && /^#[0-9a-f]{6}$/i.test(data.cover_color)) return data.cover_color;
+  return paletteFor(data.title ?? '', data.color).bg;
+}
 async function entryHref(ctx: APIContext, username: string, t: TitleBits) {
   if (t.kind === 'tv' && t.season != null && t.show_id) {
     const { data } = await ctx.locals.supabase.from('titles').select('slug').eq('id', t.show_id).maybeSingle();
@@ -85,14 +93,16 @@ export const POST: APIRoute = async (ctx) => {
       if (row.where_seen) fill.where_seen = row.where_seen;
       if (row.started_on) fill.started_on = row.started_on;
       if (Object.keys(fill).length) await sb.from('logs').update(fill).eq('id', recent[0].id).eq('user_id', me.id);
-      return json({ ok: true, id: recent[0].id, href: await entryHref(ctx, me.username, t), merged: true });
+      const [href, color] = await Promise.all([entryHref(ctx, me.username, t), planeColor(ctx, titleId)]);
+      return json({ ok: true, id: recent[0].id, href, color, merged: true });
     }
   }
   const { data, error } = await sb.from('logs').insert(row).select('id').single();
   if (error || !data) return oops(dbMessage(error));
   // the first season logged replaces "want to watch" on the whole show
   if (t.kind === 'tv' && t.season != null && t.show_id) await sb.from('logs').delete().eq('user_id', me.id).eq('title_id', t.show_id);
-  return json({ ok: true, id: data.id, href: await entryHref(ctx, me.username, t) });
+  const [href, color] = await Promise.all([entryHref(ctx, me.username, t), planeColor(ctx, titleId)]);
+  return json({ ok: true, id: data.id, href, color });
 };
 
 export const PATCH: APIRoute = async (ctx) => {
