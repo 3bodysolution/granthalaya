@@ -4,10 +4,11 @@ Read this at the start of a session; update it when a part is done.
 
 ## Follow-ups
 
+- [x] **Launched 2026-11-30.** `phase-1` merged into `main` (fast-forward, 070360e..c8136e0) and pushed; Vercel production Ready. **Rollback commit: 070360e** (main before the launch). Before the merge: Privacy and Terms "Updated" set to November 30, 2026; backup `private/backups/2026-11-30-09-32-before-launch-2026-11-30.json.gz` (306 KB); `npm run build`, `npm run check:site` (with the first-frame width check) and the film/book width check 3 times all passed; `npm run db:apply -- --dry` showed nothing waiting. After: `check:site --base https://mygranthalaya.vercel.app` all good; home, /films/, /books/, /essays/, a film, a book, /@sarthak/ (pull a book out, put it back, View profile), /privacy/, /terms/ opened on desktop and Pixel 7, light and dark: all 200, no script errors, no page wider than the screen. Signed-in views still to check by hand.
 - [x] Poster rows show whole posters only (`PosterRow.astro` works out how many fit and sizes posters and gaps to fill the row; arrows move one full set; `node scripts/check-rows-fit.mjs`). Shelf put-back: a book put back with the pointer still on it stays flat until the pointer really moves (`node scripts/check-shelf-putback.mjs`).
 - [x] Copy rewrite applied (2026-11-12, `private/copy-rewrite.md`, D1 to D4, no catalogue counts anywhere). Left for Sarthak: the Privacy and Terms "updated" date is November 12, 2026 (change it to the day the work goes live); Sponsor sections are now hidden by `site.sponsor.enabled` and come back by themselves. Signed-in views (Progress words, Settings Data tab, toast wording, home dashed card) need a hand check.
 
-- [ ] **A week after the new shelf is live on main:** make the shelf redirects permanent. In `src/middleware.ts`, `shelfMoved()` answers with a 307 for `/@x/library/`, `/@x/diary/`, `/@x/stats/`, `/library/` and `/stats/`; change that 307 in `handle` to 301.
+- [ ] **On or after 2026-12-07 (a week after launch):** make the shelf redirects permanent. In `src/middleware.ts`, `shelfMoved()` answers with a 307 for `/@x/library/`, `/@x/diary/`, `/@x/stats/`, `/library/` and `/stats/`; change that 307 in `handle` to 301.
 - [x] Shelf rebuild (shelf at `/@username`, two tabs, View profile panel, 3D shelf, 2026 so far, threads footer). Owner-only views still to check by hand: Edit profile, Share my year, "Nothing finished yet", the owner's own private shelf, Block/Unblock/Report as a signed-in visitor.
 
 ## Phase 2
