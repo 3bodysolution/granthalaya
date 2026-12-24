@@ -251,6 +251,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   /* after a save: the cover has flown, a dashed space is left where it was */
   #add .pc.flown { background: transparent !important; box-shadow: none; outline: 2px dashed rgba(236, 229, 214, .35); outline-offset: -2px; }
   #add .pc.flown img, #add .pc.flown::after { visibility: hidden; }
+  /* saved (or on its way): the fields are locked, dimmed and out of reach of the pointer and the keyboard */
+  #add [inert] { opacity: .45; transition: opacity .2s ease; }
   /* once the "just landed" card has gone: the cover is back, and two ways on stand where the Save button was */
   #add .pc.back { animation: coverback .45s ease both; }
   @keyframes coverback { from { opacity: 0; transform: translateY(6px); } }
@@ -331,6 +333,12 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     let rating = 0;
     let status = '';
     let saved = false;             // this title is on the shelf now: nothing on this page may send it again
+
+    // what can be edited: everything in the form but its head (only the typed title and "Change" there), the message and the buttons
+    const lock = (on: boolean) => {
+      const parts = [...form.children].filter((x) => x.id !== 'ph' && x.id !== 'saveerr' && !x.contains($('savebtn')));
+      for (const x of [...parts, $('editable'), $('change')] as HTMLElement[]) x.inert = on;
+    };
 
     const at = (s: string) => { root.dataset.at = s; window.scrollTo({ top: 0, behavior: 'smooth' }); };
     const setKind = (k: Kind) => {
@@ -517,11 +525,14 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       const btn = $('savebtn') as HTMLButtonElement;
       if (btn.disabled) return;   // already saving: never send it twice
       const label = btn.textContent;
-      btn.disabled = true; btn.textContent = 'Saving…';
+      // what was sent is what is saved, so the fields are locked from here; if it fails they open again just as they were
+      const was = document.activeElement as HTMLElement | null;
+      const over = $('startover') as HTMLButtonElement;
+      btn.disabled = true; btn.textContent = 'Saving…'; over.disabled = true; lock(true);
       const r = await fetch('/api/log', { method: start.mode === 'edit' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }));
-      btn.disabled = false; btn.textContent = label;
-      if (!r.ok) { err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
+      btn.disabled = false; btn.textContent = label; over.disabled = false;
+      if (!r.ok) { lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
       if (start.mode === 'edit') { navigate(r.href); return; }
       // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
       saved = true; $('change').hidden = true;
