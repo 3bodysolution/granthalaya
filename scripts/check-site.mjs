@@ -1,5 +1,6 @@
 // npm run check:site: looks over the local copy (npm run dev must be running) and says what is broken.
 //   1. the main pages load
+//   1b. every address that saves, changes or removes something refuses a signed-out, empty request (never a crash, nothing is written)
 //   2. every list: its tile links open and its covers exist (a sample per list; add --full for every item)
 //   3. with only the public (anon) key, the database keeps private things private
 //
@@ -68,6 +69,35 @@ await pool(pages, 4, async ([p, want]) => {
   else if (want === 200 && (!/<title>[^<]+<\/title>/.test(html) || /Internal Server Error|Unhandled|ReferenceError|TypeError/.test(html))) fail(`${p} loaded but looks broken`, { check: '1. Main pages', page: p });
   else ok(`${p} ${r.status}`);
 });
+
+// ───────── 1b. saving ─────────
+// Every POST, PUT, PATCH and DELETE under src/pages/api/ is found by reading the files, so a new one is checked without being added here.
+// Each is asked without signing in, once with nothing and once with an empty {}: it must say "sign in first" (401) in its own words.
+// The admin address says 404 to anyone who isn't an admin. Nobody is signed in and nothing is sent, so nothing can be written.
+head('1b. Saving, changing and removing (signed out, empty request)');
+{
+  const files = fs.readdirSync('src/pages/api', { recursive: true }).map((f) => String(f).replace(/\\/g, '/')).filter((f) => /\.(ts|js|mjs)$/.test(f));
+  const calls = files.flatMap((f) => {
+    const code = fs.readFileSync(`src/pages/api/${f}`, 'utf8');
+    const methods = [...code.matchAll(/^export\s+(?:const|let|(?:async\s+)?function)\s+(POST|PUT|PATCH|DELETE|ALL)\b/gm)].map((m) => (m[1] === 'ALL' ? 'POST' : m[1]));
+    const path = '/api/' + f.replace(/\.\w+$/, '').replace(/(^|\/)index$/, '').replace(/\[[^\]]+\]/g, 'x');
+    return [...new Set(methods)].map((method) => ({ method, path }));
+  });
+  const check = '1b. Saving';
+  if (!calls.length) fail('found no addresses that save anything (has src/pages/api/ moved?)', { check, page: '/api/' });
+  await pool(calls, 4, async ({ method, path }) => {
+    const want = path === '/api/admin' ? 404 : 401;
+    const bad = [];
+    for (const [what, body] of [['nothing', undefined], ['an empty {}', '{}']]) {
+      const r = await get(BASE + path, { method, body, redirect: 'manual', headers: { Origin: new URL(BASE).origin, ...(body ? { 'Content-Type': 'application/json' } : {}) } }).catch((e) => ({ status: 0, text: async () => String(e) }));
+      const text = await r.text().catch(() => '');
+      let said; try { said = JSON.parse(text).error; } catch { /* not our own answer */ }
+      if (r.status !== want || typeof said !== 'string') bad.push(`sent ${what}, it ${r.status >= 500 ? `CRASHED (${r.status})` : r.status ? `answered ${r.status}${said ? ` "${said}"` : ''}` : 'did not answer'}`);
+    }
+    if (bad.length) fail(`${method} ${path}: ${bad.join('; ')}. Expected a refusal (${want})`, { check, page: `${method} ${path}` });
+    else ok(`${method} ${path} refuses (${want})`);
+  });
+}
 
 // ───────── 2. lists ─────────
 head(`2. Lists (${SAMPLE === Infinity ? 'every item' : `${SAMPLE} links per list`}, every cover)`);
