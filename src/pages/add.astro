@@ -248,8 +248,9 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add[data-kind="tv"] .only-film:not(.only-tv) { display: none; }
   #add:not([data-status="done"]) .done-only { display: none; }
   #add[data-status="want"] .not-want { display: none; }
-  /* after a save: the cover has flown, a dashed space is left where it was */
-  #add .pc.flown { background: transparent !important; box-shadow: none; outline: 2px dashed rgba(236, 229, 214, .35); outline-offset: -2px; }
+  /* after a save: the cover has flown, and once the plane lifts off a dashed space fades in where it was */
+  #add .pc.flown { background: transparent !important; box-shadow: none; outline: 2px dashed transparent; outline-offset: -2px; }
+  #add .pc.lifted { outline-color: rgba(236, 229, 214, .35); transition: outline-color .4s ease; }
   #add .pc.flown img, #add .pc.flown::after { visibility: hidden; }
   /* saved (or on its way): the fields are locked, dimmed and out of reach of the pointer and the keyboard */
   #add [inert] { opacity: .45; transition: opacity .2s ease; }
@@ -276,9 +277,9 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   .pp.cL { clip-path: polygon(81px 0, 0 0, 0 81px); }
   .pp.cR { clip-path: polygon(79px 0, 160px 0, 160px 81px); }
   .pp.kl { clip-path: polygon(80px 0, 80px 240px, 114px 240px); }
-  .pp.eg { background: #F4EAD8; }
-  .pp.eg.aL { clip-path: polygon(81px -7px, 81px 243px, -4px 243px); }
-  .pp.eg.aR { clip-path: polygon(79px -7px, 79px 243px, 164px 243px); }
+  /* the cream paper edge: a strip just outside each wing, as wide as the screen needs (edge() in plane.ts) */
+  .pp.eg { background: none; }
+  .pp.eg::before { content: ""; position: absolute; inset: -40px; background: #F4EAD8; }
   .nav a.plane-hit { color: var(--lat); animation: navhit .7s cubic-bezier(.3,1.6,.5,1) both; }
   .nav a.plane-hit::after { transform: scaleX(1); }
   @keyframes navhit { 35% { transform: scale(1.22); } }
@@ -562,7 +563,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       const shown = manual ? { title: f('title').value.trim(), cover: null } : pick ? { title: pick.kind === 'tv' && pick.season ? `${pick.title}, season ${pick.season}` : pick.title, cover: pick.cover } : { title: start.title?.title ?? '', cover: start.title?.cover_url };
       land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href, onAnother: () => { location.href = '/add/'; },
         onGone: () => {   // the card has faded: the cover comes back, and See it and Add another take the button's place
-          if ($('pc')?.classList.contains('flown')) { $('pc').classList.remove('flown'); $('pc').classList.add('back'); }
+          if ($('pc')?.classList.contains('flown')) { $('pc').classList.remove('flown', 'lifted'); $('pc').classList.add('back'); }
           ($('seeit') as HTMLAnchorElement).href = r.href;
           btn.hidden = true; $('after').hidden = false;
         } });

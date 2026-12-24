@@ -14,6 +14,7 @@ function shelfLink(): HTMLElement | null {
   return [...document.querySelectorAll<HTMLElement>('.nav-shelf')].find((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) ?? null;
 }
 const FOLD = 900, FLIGHT = 1350, W = 160, H = 240;
+const EDGE = 1.7;   // the cream paper edge is never thinner than 1.5 pixels (a little over, for the soft rim of the wing)
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (v: number) => { v = clamp(v); return v * v * (3 - 2 * v); };
 type V = [number, number, number];
@@ -33,13 +34,15 @@ function curve(to: P, up: number): [P, P] {
   // My shelf below (a phone's bottom bar): up out of the card, over in one wide, even turn, and down into the tab
   return [[to[0] * .06, -up], [to[0] * 1.2, -up * 1.3]];
 }
-// ms: time since the start. to: where My shelf is, measured from the middle of the cover. k: the pieces
-function pose(root: HTMLElement, k: Record<string, HTMLElement>, ms: number, to: P, [c1, c2]: [P, P]) {
+// ms: time since the start. to: where My shelf is, measured from the middle of the cover. k: the pieces.
+// view: how big the cover is on this screen (z, against the 160 by 240 sheet) and how much of its size the plane loses on the way
+function pose(root: HTMLElement, k: Record<string, HTMLElement>, ms: number, to: P, [c1, c2]: [P, P], view: { z: number; shrink: number }) {
   const corner = part(ms, 0, 340), side = part(ms, 260, 650), crease = part(ms, 580, 900);
   const p = clamp((ms - FOLD) / FLIGHT), t = ease(p), u = 1 - t;
   const at = (i: 0 | 1) => 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * to[i];
   const go = (i: 0 | 1) => 3 * u * u * c1[i] + 6 * u * t * (c2[i] - c1[i]) + 3 * t * t * (to[i] - c2[i]);
   const cam = 40 * crease, head = (Math.atan2(go(1) / Math.cos(cam * RAD), go(0)) / RAD + 90) * crease;
+  const size = (1 - .15 * crease) * (1 - view.shrink * t);
   const roll = 15 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * crease, lift = 17 * crease;
   // the paper's own point (measured from the nose) to the screen
   const air = (v: V) => { v = spin([v[0], v[1] - 130, v[2]], [0, 1, 0], roll); v = spin(v, [0, 0, 1], head); return spin(v, [1, 0, 0], cam); };
@@ -49,12 +52,20 @@ function pose(root: HTMLElement, k: Record<string, HTMLElement>, ms: number, to:
     el.style.transform = 'matrix(' + [ax, ay, bx, by, o[0] + 80, o[1] + 130].map((n) => n.toFixed(5)).join(',') + ')';
     el.style.zIndex = String(Math.round(m[2] * 10) + order + 5000);
     el.classList.toggle('back', ax * by - ay * bx < 0);
+    return [ax, ay, bx, by];
+  };
+  // the cream edge along a wing: wide enough on the sheet that it is still EDGE pixels wide on the screen, however small and tilted the wing is
+  const edge = (el: HTMLElement, g: number, [ax, ay, bx, by]: number[]) => {
+    const dx = g * 80 / 253, dy = 240 / 253, big = size * view.z;
+    const e = Math.min(30, Math.max(2.3, EDGE / big * Math.hypot(ax * dx + bx * dy, ay * dx + by * dy) / Math.max(.05, Math.abs(ax * by - ay * bx))));
+    const x = (v: number) => (80 + g * v).toFixed(2) + 'px', top = (-1.2 * e).toFixed(2) + 'px';
+    el.style.clipPath = `polygon(${x(-1)} ${top}, ${x(.654 * e)} ${top}, ${x(80 + 1.054 * e)} 240px, ${x(-1)} 240px)`;
   };
   const wing = (g: number) => (v: V) => spin(v, [0, 1, 0], -g * lift);
   ([['L', -1], ['R', 1]] as [string, number][]).forEach(([d, g]) => {
     const w = wing(g), fl = (v: V) => w(spin(v, [g * 80, 240, 0], g * 178 * side)), co = (v: V) => fl(spin(v, [g, 1, 0], g * 178 * corner));
     place(k['wing' + d], w, [g * 27, 160, 0], 3);
-    place(k['eg' + d], w, [g * 27, 160, 0], 2);
+    edge(k['eg' + d], g, place(k['eg' + d], w, [g * 27, 160, 0], 2));
     place(k['flap' + d], fl, [g * 53, 107, 0], 1);
     place(k['corn' + d], co, [g * 53, 27, 0], 0);
     k['corn' + d].style.display = corner >= 1 ? 'none' : 'block';
@@ -70,7 +81,6 @@ function pose(root: HTMLElement, k: Record<string, HTMLElement>, ms: number, to:
   k.keel.classList.remove('back');
   shade(k.keel, .5);
   k.keel.style.display = crease > .1 ? 'block' : 'none';
-  const size = (1 - .15 * crease) * (1 - .72 * t);
   root.style.transform = 'translate(' + at(0) + 'px,' + (at(1) - 10 * crease * u) + 'px) scale(' + size + ')';
   root.style.opacity = String(p > .93 ? 1 - (p - .93) / .07 : 1);
 }
@@ -129,7 +139,9 @@ async function fly(from: HTMLElement, to: HTMLElement) {
   const path = curve(goal, Math.max(60, Math.min(110, cy - 80)) / z);
   const k: Record<string, HTMLElement> = {};
   pieces.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => { k[el.dataset.k!] = el; });
-  pose(pieces, k, 0, goal, path);
+  // a computer: down to about a quarter of the cover's width. A phone: only to about 45%, so it can still be followed
+  const view = { z, shrink: innerWidth <= 780 ? .47 : .72 };
+  pose(pieces, k, 0, goal, path, view);
   spot.appendChild(pieces); sky.appendChild(spot); document.body.appendChild(sky);
   from.classList.add('flown');
   // drawn once while it still looks just like the cover, so the fold starts without a hitch on a slow phone
@@ -139,10 +151,11 @@ async function fly(from: HTMLElement, to: HTMLElement) {
     const step = () => {
       const ms = performance.now() - t0;
       if (ms >= FOLD + FLIGHT || !from.isConnected) { done(); return; }
-      pose(pieces, k, Math.max(0, ms), goal, path); requestAnimationFrame(step);
+      if (ms >= FOLD) from.classList.add('lifted');   // the paper has left: now its empty place shows
+      pose(pieces, k, Math.max(0, ms), goal, path, view); requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
-  }).finally(() => sky.remove());
+  }).finally(() => { sky.remove(); from.classList.add('lifted'); });
   if (!from.isConnected) return;
 
   // the link bumps, with a +1
