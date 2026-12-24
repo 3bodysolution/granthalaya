@@ -38,7 +38,7 @@ async function kindOf(ctx: APIContext, titleId: string): Promise<TitleBits | nul
 }
 /** a TV show's own row (no season): it only takes "want to watch" */
 const wholeShow = (t: Pick<TitleBits, 'kind' | 'season'>) => t.kind === 'tv' && t.season == null;
-/** the colour the Add page's paper plane is folded from: the cover's own stored colour, else its painted one ('*' so a database
+/** the colour behind the cover on the Add page's "just landed" card: the cover's own stored colour, else its painted one ('*' so a database
  *  without the cover colour column still answers) */
 async function planeColor(ctx: APIContext, titleId: string): Promise<string | null> {
   const { data } = await ctx.locals.supabase.from('titles').select('*').eq('id', titleId).maybeSingle<any>();

@@ -131,6 +131,10 @@ const tabs = [['profile', 'Profile'], ['privacy', 'Privacy'], ['data', 'Data'], 
             ))}
             <div class="sfoot"><span class="saved" hidden>Saved</span><button class="btn primary" type="submit">Save links</button></div>
           </form>
+
+          <div class="sec">
+            <label class="row"><span><b id="snd-b">Sounds</b><span id="snd-d">A quiet rustle of paper when something you add flies to your shelf. Kept in this browser only.</span></span><input type="checkbox" role="switch" class="onoff" id="sounds" checked aria-labelledby="snd-b" aria-describedby="snd-d" autocomplete="off" /></label>
+          </div>
         </div>
 
         <!-- ——— Privacy ——— -->
@@ -311,6 +315,7 @@ const tabs = [['profile', 'Profile'], ['privacy', 'Privacy'], ['data', 'Data'], 
 
 <script>
   import { navigate } from 'astro:transitions/client';
+  import { soundsOn, setSounds } from '../lib/sounds';
   function setup() {
     const root = document.querySelector<HTMLElement>('.panels');
     if (!root || root.dataset.ready) return;
@@ -595,6 +600,11 @@ const tabs = [['profile', 'Profile'], ['privacy', 'Privacy'], ['data', 'Data'], 
       });
       paint(); scoped();
     }
+
+    // ——— sounds: kept in this browser (src/lib/sounds.ts) ———
+    const sounds = document.getElementById('sounds') as HTMLInputElement;
+    sounds.checked = soundsOn();
+    sounds.addEventListener('change', () => setSounds(sounds.checked));
 
     // ——— delete account ———
     const confirm = document.getElementById('confirmname') as HTMLInputElement;

@@ -259,8 +259,26 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add .after { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   #add .after[hidden], #add #savebtn[hidden] { display: none; }
   /* the paper plane (src/lib/plane.ts), the bump of My shelf, and the card that says it landed */
-  .plane { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; will-change: transform; }
-  .plane svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)); }
+  /* the cover cut along its fold lines, on a 160 by 240 sheet; every piece carries the same picture, so the art never moves on the paper */
+  .pp-sky { position: fixed; inset: 0; z-index: 70; overflow: hidden; pointer-events: none; contain: strict; }
+  .pp-spot { position: absolute; left: 0; top: 0; width: 160px; height: 240px; transform-origin: 0 0; }
+  .pp-fly { position: absolute; inset: 0; filter: drop-shadow(0 14px 12px rgba(0, 0, 0, .45)); will-change: transform; }
+  .pp { position: absolute; left: 0; top: 0; width: 160px; height: 240px; transform-origin: 0 0; }
+  .pp img, .pp i { position: absolute; inset: 0; width: 160px; height: 240px; max-width: none; display: block; }
+  .pp img { object-fit: cover; }
+  .pp i { background: #000; opacity: 0; }
+  .pp.back img { visibility: hidden; }
+  .pp.back { background: #EFE4CF; }
+  .pp.aL { clip-path: polygon(80.5px 0, 80.5px 240px, 0 240px); }
+  .pp.aR { clip-path: polygon(79.5px 0, 160px 240px, 79.5px 240px); }
+  .pp.bL { clip-path: polygon(81px 0, 0 79px, 0 240px, 1px 240px); }
+  .pp.bR { clip-path: polygon(79px 0, 160px 79px, 160px 240px, 159px 240px); }
+  .pp.cL { clip-path: polygon(81px 0, 0 0, 0 81px); }
+  .pp.cR { clip-path: polygon(79px 0, 160px 0, 160px 81px); }
+  .pp.kl { clip-path: polygon(80px 0, 80px 240px, 114px 240px); }
+  .pp.eg { background: #F4EAD8; }
+  .pp.eg.aL { clip-path: polygon(81px -7px, 81px 243px, -4px 243px); }
+  .pp.eg.aR { clip-path: polygon(79px -7px, 79px 243px, 164px 243px); }
   .nav a.plane-hit { color: var(--lat); animation: navhit .7s cubic-bezier(.3,1.6,.5,1) both; }
   .nav a.plane-hit::after { transform: scaleX(1); }
   @keyframes navhit { 35% { transform: scale(1.22); } }
@@ -279,6 +297,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   .landed-a a, .landed-a button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-weight: 600; cursor: pointer; transition: background-color .2s ease, transform .2s ease; }
   .landed-a button { margin-left: 0; color: var(--ink); font-weight: 500; }
   .landed-a a { color: var(--lat); }
+  .landed-a .landed-s { margin-left: auto; justify-content: center; width: 40px; padding: 0; color: var(--muted); }
+  .landed-a .landed-s:hover { color: var(--ink); }
   .landed-a a:hover, .landed-a button:hover { background: var(--soft); }
   .landed-a a:active, .landed-a button:active { transform: scale(.97); }
   @media (max-width: 780px) {
@@ -304,6 +324,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 <script>
   import { navigate } from 'astro:transitions/client';
   import { land } from '../lib/plane';
+  import { readySound, restSoon } from '../lib/sounds';
   type Kind = 'book' | 'film' | 'tv' | 'essay';
   const ICONS: Record<string, string> = {
     want: '<path d="M18 7v14l-6-4-6 4V7a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4z"/>',
@@ -529,10 +550,11 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       const was = document.activeElement as HTMLElement | null;
       const over = $('startover') as HTMLButtonElement;
       btn.disabled = true; btn.textContent = 'Saving…'; over.disabled = true; lock(true);
+      if (start.mode !== 'edit' && !matchMedia('(prefers-reduced-motion: reduce)').matches) readySound();   // now, inside the tap: phones allow no sound later
       const r = await fetch('/api/log', { method: start.mode === 'edit' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }));
       btn.disabled = false; btn.textContent = label; over.disabled = false;
-      if (!r.ok) { lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
+      if (!r.ok) { restSoon(); lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
       if (start.mode === 'edit') { navigate(r.href); return; }
       // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
       saved = true; $('change').hidden = true;

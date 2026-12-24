@@ -10,6 +10,7 @@ Read this at the start of a session; update it when a part is done.
 
 - [x] Shelf redirects are permanent (301, done 2026-12-25): `/@x/library/`, `/@x/diary/`, `/@x/stats/` (with `?year=`), `/library/` and `/stats/`, each checked to land in the right place (`shelfMoved()` in `src/middleware.ts`).
 - [x] 2026-12-25, on `phase-1`, not on `main` yet: `/api/log` crashed on every save since the paper plane commit (a stray `async`), fixed; the Add page after saving (cover back, See it and Add another); Up next cards (writing on the lines, Essay on the small book). The form locks while a save is on its way and after it (`lock()` in `add.astro`), and opens again if the save fails. `check:site` 1b calls every address in `src/pages/api/` that saves, signed out and empty, and fails on anything but a refusal. Left for Sarthak: a real save, change and removal on the preview while signed in, and home's Up next with his own titles.
+- [x] 2026-12-25, on `phase-1`, not on `main` yet: the paper plane is folded from the title's own cover, with a quiet sound (speaker on the card, Sounds in Settings, Profile). Left for Sarthak: hear it on a real iPhone and Android phone (iPhone sound could not be tested here).
 - [x] Shelf rebuild (shelf at `/@username`, two tabs, View profile panel, 3D shelf, 2026 so far, threads footer). Owner-only views still to check by hand: Edit profile, Share my year, "Nothing finished yet", the owner's own private shelf, Block/Unblock/Report as a signed-in visitor.
 
 ## Phase 2
