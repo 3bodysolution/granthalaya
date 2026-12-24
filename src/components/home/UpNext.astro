@@ -58,8 +58,14 @@ const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#23
     box-shadow: inset 0 0 0 1px rgba(90,70,40,.15), 3px 3px 0 -1px #E2D5BB, 3px 3px 0 0 rgba(90,70,40,.25), 6px 6px 0 -1px #D3C4A6, 6px 6px 0 0 rgba(90,70,40,.25), 9px 9px 0 -1px #C4B393, 9px 9px 0 0 rgba(90,70,40,.3), 0 22px 26px -14px rgba(0,0,0,.55);
     transition: transform .2s ease, box-shadow .2s ease; }
   .ic-front.col { flex-direction: column; gap: 0; }
-  /* ruled like a library card: blue lines every 28px */
+  /* ruled like a library card: blue lines every 28px, and every line of writing is 28px tall and stands on one of them */
   .ic-front.ruled { background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(35,79,118,.18) 27px, rgba(35,79,118,.18) 28px), url(/img/paper-tooth.webp) 0 0 / 300px, #F4EAD8; }
+  .ic-front.ruled { padding-top: 28px; }
+  .ruled .ic-text { gap: 0; }
+  .ruled .ic-lbl, .ruled .ic-t, .ruled .ic-m { position: relative; line-height: 28px; }
+  .ruled .ic-lbl { top: 9px; }
+  .ruled .ic-m { top: 8px; }
+  .ruled .ic-t { top: 4px; }
   .ic-blank .ic-front { align-items: center; background: url(/img/paper-tooth.webp) 0 0 / 300px, #EFE4CF; }
   .ic:hover .ic-front { transform: translateY(-6px); }
   .ic:active .ic-front { transform: translateY(-3px) scale(.985); }
@@ -82,7 +88,9 @@ const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#23
   @media (max-width: 780px) {
     .now { grid-template-columns: 1fr; gap: 22px; }
     .ic-front { padding: 22px 18px 16px; }
+    .ic-front.ruled { padding: 28px 18px 16px; }
     .ic-t, .ic-q { font-size: 19px; }
+    .ruled .ic-t { top: 5px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .ic-front { transition: none; }
