@@ -12,6 +12,7 @@ interface Props {
   username: string;
 }
 const { now, latest, username } = Astro.props;
+const keep = (s: string) => s.replace(/ /g, '\u00a0');   // "saved Nov 9" stays on one line
 const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#234F76', essay: '#46702F' };
 ---
 <div class="now">
@@ -19,11 +20,13 @@ const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#23
     <a href={href(e)} class="ic">
       <span class:list={['ic-front', e.data.status === 'want' && 'ruled']}>
         <span class="tape" aria-hidden="true"></span>
-        <Cover entry={e} variant="swatch" w={60} h={90} />
+        {e.data.type === 'essay' ? (
+          <span class="ic-book" aria-hidden="true"><Cover entry={e} variant="swatch" w={60} h={90} /><span class="ic-word">Essay</span></span>
+        ) : <Cover entry={e} variant="swatch" w={60} h={90} />}
         <span class="ic-text">
           <span class="ic-lbl" style={`color: ${ink[e.data.type] ?? '#234F76'}`}>{statusLabel(e.data.type, e.data.status)}</span>
           <span class="ic-t">{fullTitle(e)}</span>
-          <span class="ic-m">{[e.data.creator, e.data.status === 'want' ? `saved ${short(e.data.date)}` : `since ${short(e.data.started ?? e.data.date)}`].filter(Boolean).join(' | ')}</span>
+          <span class="ic-m">{[e.data.creator, e.data.status === 'want' ? keep(`saved ${short(e.data.date)}`) : keep(`since ${short(e.data.started ?? e.data.date)}`)].filter(Boolean).join(' | ')}</span>
         </span>
       </span>
     </a>
@@ -61,6 +64,7 @@ const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#23
   /* ruled like a library card: blue lines every 28px, and every line of writing is 28px tall and stands on one of them */
   .ic-front.ruled { background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(35,79,118,.18) 27px, rgba(35,79,118,.18) 28px), url(/img/paper-tooth.webp) 0 0 / 300px, #F4EAD8; }
   .ic-front.ruled { padding-top: 28px; }
+  .ic-front:not(.ruled) .ic-t { padding-bottom: 3px; }   /* room for the tails of g and p */
   .ruled .ic-text { gap: 0; }
   .ruled .ic-lbl, .ruled .ic-t, .ruled .ic-m { position: relative; line-height: 28px; }
   .ruled .ic-lbl { top: 9px; }
@@ -73,6 +77,9 @@ const ink: Record<string, string> = { book: '#6B4527', film: '#234F76', tv: '#23
   .tape { position: absolute; top: -10px; left: 50%; width: 84px; height: 22px; margin-left: -42px; background: rgba(231,178,76,.55); transform: rotate(-3deg); pointer-events: none; }
   .tape.sky { background: rgba(143,177,204,.55); transform: rotate(2deg); }
   .ic-front :global(.cv) { flex: 0 0 auto; box-shadow: 2px 3px 6px rgba(0,0,0,.25); }
+  /* an essay has no cover: its small book says so, with a dark edge for the spine */
+  .ic-book { position: relative; flex: 0 0 auto; }
+  .ic-word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 6px; box-shadow: inset 4px 0 0 rgba(0,0,0,.3); color: #F7EFDF; font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 14px; line-height: 1; }
   .ic-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .ic-lbl { font-family: 'Courier Prime', ui-monospace, monospace; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   .ic-t { font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 21px; line-height: 1.15; color: #1F1C18; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
