@@ -38,8 +38,7 @@ async function kindOf(ctx: APIContext, titleId: string): Promise<TitleBits | nul
 }
 /** a TV show's own row (no season): it only takes "want to watch" */
 const wholeShow = (t: Pick<TitleBits, 'kind' | 'season'>) => t.kind === 'tv' && t.season == null;
-/** where an entry lives: a season is a part of its show's page */
-async /** the colour the Add page's paper plane is folded from: the cover's own stored colour, else its painted one ('*' so a database
+/** the colour the Add page's paper plane is folded from: the cover's own stored colour, else its painted one ('*' so a database
  *  without the cover colour column still answers) */
 async function planeColor(ctx: APIContext, titleId: string): Promise<string | null> {
   const { data } = await ctx.locals.supabase.from('titles').select('*').eq('id', titleId).maybeSingle<any>();
@@ -47,6 +46,7 @@ async function planeColor(ctx: APIContext, titleId: string): Promise<string | nu
   if (typeof data.cover_color === 'string' && /^#[0-9a-f]{6}$/i.test(data.cover_color)) return data.cover_color;
   return paletteFor(data.title ?? '', data.color).bg;
 }
+/** where an entry lives: a season is a part of its show's page */
 async function entryHref(ctx: APIContext, username: string, t: TitleBits) {
   if (t.kind === 'tv' && t.season != null && t.show_id) {
     const { data } = await ctx.locals.supabase.from('titles').select('slug').eq('id', t.show_id).maybeSingle();
