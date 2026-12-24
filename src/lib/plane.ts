@@ -2,7 +2,7 @@
 // one smooth curve to "My shelf" (the top bar, or the bottom bar's tab on a phone), the link bumps with a "+1", and a small card says
 // the title landed, for about three and a half seconds. With reduced motion only the card shows.
 
-type Landing = { from: HTMLElement | null; title: string; cover?: string | null; color?: string | null; href: string; onAnother: () => void };
+type Landing = { from: HTMLElement | null; title: string; cover?: string | null; color?: string | null; href: string; onAnother: () => void; onGone?: () => void };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hexOk = (c?: string | null) => !!c && /^#[0-9a-f]{6}$/i.test(c);
@@ -95,8 +95,8 @@ function card(o: Landing, color: string) {
   body.append(eb, line, acts);
   el.append(c, body);
   document.body.appendChild(el);
-  let held = false, due = false;
-  const leave = () => { if (held) { due = true; return; } el.classList.add('leave'); setTimeout(() => el.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450); };
+  let held = false, due = false, left = false;
+  const leave = () => { if (left) return; if (held) { due = true; return; } left = true; el.classList.add('leave'); setTimeout(() => { el.remove(); o.onGone?.(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450); };
   el.addEventListener('pointerenter', () => (held = true));
   el.addEventListener('pointerleave', () => { held = el.contains(document.activeElement); if (due && !held) leave(); });
   el.addEventListener('focusin', () => (held = true));

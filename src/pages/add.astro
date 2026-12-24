@@ -144,6 +144,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         <p class="notice bad" id="saveerr" hidden></p>
         <div class="stack" style="gap: 10px">
           <button class="btn primary big" type="submit" id="savebtn">Save to my shelf</button>
+          <div class="after" id="after" hidden>
+            <a class="btn primary big" id="seeit" href="/">See it</a>
+            <a class="btn big" href="/add/" data-astro-reload>Add another</a>
+          </div>
           <div class="between">
             {start.mode === 'edit' && <button type="button" class="linkbtn danger" id="remove">Remove from my shelf</button>}
           </div>
@@ -247,6 +251,11 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   /* after a save: the cover has flown, a dashed space is left where it was */
   #add .pc.flown { background: transparent !important; box-shadow: none; outline: 2px dashed rgba(236, 229, 214, .35); outline-offset: -2px; }
   #add .pc.flown img, #add .pc.flown::after { visibility: hidden; }
+  /* once the "just landed" card has gone: the cover is back, and two ways on stand where the Save button was */
+  #add .pc.back { animation: coverback .45s ease both; }
+  @keyframes coverback { from { opacity: 0; transform: translateY(6px); } }
+  #add .after { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #add .after[hidden], #add #savebtn[hidden] { display: none; }
   /* the paper plane (src/lib/plane.ts), the bump of My shelf, and the card that says it landed */
   .plane { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; will-change: transform; }
   .plane svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)); }
@@ -277,7 +286,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     .plane-badge { right: -4px; top: -2px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .landed, .landed.leave, .nav a.plane-hit, .plane-badge { animation: none; }
+    .landed, .landed.leave, .nav a.plane-hit, .plane-badge, #add .pc.back { animation: none; }
   }
   @media (max-width: 780px) {
     .wrap { padding-top: 16px; }
@@ -321,6 +330,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     let manual = false;
     let rating = 0;
     let status = '';
+    let saved = false;             // this title is on the shelf now: nothing on this page may send it again
 
     const at = (s: string) => { root.dataset.at = s; window.scrollTo({ top: 0, behavior: 'smooth' }); };
     const setKind = (k: Kind) => {
@@ -462,7 +472,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     $('manual').addEventListener('click', () => { pick = null; titleId = null; toForm({ title: ($('q') as HTMLInputElement).value.trim() }, true); });
     $('change').addEventListener('click', () => { if (start.mode === 'edit') return; at('find'); ($('q') as HTMLInputElement).focus(); });
     $('startover').addEventListener('click', () => { if (start.mode === 'edit') { history.back(); return; }
-      if ($('pc').classList.contains('flown')) { location.href = '/add/'; return; }   /* after a save, a fresh card */
+      if (saved) { location.href = '/add/'; return; }   /* after a save, a fresh card */
       form.reset(); rating = 0; paintStars(); at('find'); });
     $('statuses').addEventListener('click', (ev) => { const b = (ev.target as Element).closest<HTMLElement>('[data-st]'); if (b) setStatus(b.dataset.st!); });
     root.querySelectorAll<HTMLButtonElement>('#stars button').forEach((b) => b.addEventListener('click', () => {
@@ -487,6 +497,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (saved) return;
       const err = $('saveerr'); err.hidden = true;
       const data: any = {
         status, rating: rating || null, loved: $('loved').getAttribute('aria-pressed') === 'true',
@@ -513,9 +524,15 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       if (!r.ok) { err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
       if (start.mode === 'edit') { navigate(r.href); return; }
       // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
+      saved = true; $('change').hidden = true;
       btn.disabled = true; btn.textContent = 'Saved';
       const shown = manual ? { title: f('title').value.trim(), cover: null } : pick ? { title: pick.kind === 'tv' && pick.season ? `${pick.title}, season ${pick.season}` : pick.title, cover: pick.cover } : { title: start.title?.title ?? '', cover: start.title?.cover_url };
-      land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href, onAnother: () => { location.href = '/add/'; } });
+      land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href, onAnother: () => { location.href = '/add/'; },
+        onGone: () => {   // the card has faded: the cover comes back, and See it and Add another take the button's place
+          if ($('pc')?.classList.contains('flown')) { $('pc').classList.remove('flown'); $('pc').classList.add('back'); }
+          ($('seeit') as HTMLAnchorElement).href = r.href;
+          btn.hidden = true; $('after').hidden = false;
+        } });
     });
 
     // starting point
