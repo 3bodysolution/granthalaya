@@ -29,8 +29,8 @@ function oldAddress(path: string): string | null {
   return null;
 }
 
-// The shelf is the page at /@username now. Library, Diary and Stats went into it; these are temporary redirects (307) for now,
-// to be made permanent once the new shelf has been live for a week (see docs/plan.md).
+// The shelf is the page at /@username now. Library, Diary and Stats went into it; these are permanent redirects (301)
+// since December 2026, after the new shelf had been live for a week.
 function shelfMoved(url: URL): string | null {
   const path = url.pathname;
   const f = `/@${site.founder}/`;
@@ -78,7 +78,7 @@ const handle: Parameters<typeof defineMiddleware>[0] = async (ctx, next) => {
   // Sponsor is switched off in src/data/site.ts: its pages are not found
   if (!site.sponsor.enabled && /^\/(sponsor|support)\/?$/.test(path)) return ctx.rewrite('/404');
   const moved = shelfMoved(ctx.url);
-  if (moved) return ctx.redirect(moved, 307);
+  if (moved) return ctx.redirect(moved, 301);
   const old = oldAddress(path);
   if (old) return ctx.redirect(old, 301);
   if (ctx.isPrerendered) return next();
