@@ -285,25 +285,20 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   @keyframes navhit { 35% { transform: scale(1.22); } }
   .plane-badge { position: absolute; right: -26px; top: -10px; padding: 2px 7px; border-radius: 999px; background: var(--lat); color: var(--on-lat); font-size: 11px; font-weight: 700; letter-spacing: 0; line-height: 1.4; font-variant-numeric: tabular-nums; animation: badgepop .5s .1s cubic-bezier(.3,1.8,.5,1) both; pointer-events: none; }
   @keyframes badgepop { from { transform: scale(0); } }
-  .landed { position: fixed; z-index: 65; right: var(--gut); top: 84px; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; display: flex; gap: 16px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 30px 50px -20px var(--shadow); color: var(--ink); animation: landin .55s cubic-bezier(.2,1.3,.4,1) both; }
+  .landed { position: fixed; z-index: 65; right: var(--gut); top: 84px; width: fit-content; max-width: 340px; box-sizing: border-box; display: flex; align-items: flex-start; gap: 16px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 30px 50px -20px var(--shadow); color: var(--ink); animation: landin .55s cubic-bezier(.2,1.3,.4,1) both; }
   .landed.leave { animation: landout .45s ease both; }
   @keyframes landin { from { opacity: 0; transform: translateY(-18px) scale(.96); } }
   @keyframes landout { to { opacity: 0; transform: translateY(-12px); } }
   .landed-c { position: relative; width: 64px; height: 96px; flex: 0 0 auto; border-radius: 4px; overflow: hidden; outline: 1px solid rgba(0, 0, 0, .1); outline-offset: -1px; }
   .landed-c img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .landed-b { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .landed-b { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-block: auto; }
   .landed-e { margin: 0; font-family: 'Courier Prime', ui-monospace, monospace; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--moss); }
   .landed-t { margin: 0; font-family: 'Fraunces Fix', Fraunces, Georgia, serif; font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
-  .landed-a { display: flex; gap: 6px; margin-top: 2px; font-size: 15px; }
-  .landed-a a, .landed-a button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-weight: 600; cursor: pointer; transition: background-color .2s ease, transform .2s ease; }
-  .landed-a button { margin-left: 0; color: var(--ink); font-weight: 500; }
-  .landed-a a { color: var(--lat); }
-  .landed-a .landed-s { margin-left: auto; justify-content: center; width: 40px; padding: 0; color: var(--muted); }
-  .landed-a .landed-s:hover { color: var(--ink); }
-  .landed-a a:hover, .landed-a button:hover { background: var(--soft); }
-  .landed-a a:active, .landed-a button:active { transform: scale(.97); }
+  .landed-a { align-self: flex-start; display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; margin: 0 0 -8px -10px; border-radius: 10px; color: var(--lat); font-size: 15px; font-weight: 600; transition: background-color .2s ease, transform .2s ease; }
+  .landed-a:hover { background: var(--soft); }
+  .landed-a:active { transform: scale(.97); }
   @media (max-width: 780px) {
-    .landed { top: auto; right: 12px; left: 12px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); padding: 14px; gap: 14px; }
+    .landed { top: auto; right: 12px; left: 12px; max-width: min(420px, calc(100vw - 24px)); margin-inline: auto; bottom: calc(96px + env(safe-area-inset-bottom)); padding: 14px; gap: 14px; }
     .landed-c { width: 52px; height: 78px; }
     .landed-t { font-size: 18px; }
     .plane-badge { right: -4px; top: -2px; }
@@ -561,7 +556,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       saved = true; $('change').hidden = true;
       btn.disabled = true; btn.textContent = 'Saved';
       const shown = manual ? { title: f('title').value.trim(), cover: null } : pick ? { title: pick.kind === 'tv' && pick.season ? `${pick.title}, season ${pick.season}` : pick.title, cover: pick.cover } : { title: start.title?.title ?? '', cover: start.title?.cover_url };
-      land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href, onAnother: () => { location.href = '/add/'; },
+      land({ from: $('pc'), title: shown.title, cover: shown.cover, color: r.color, href: r.href,
         onGone: () => {   // the card has faded: the cover comes back, and See it and Add another take the button's place
           if ($('pc')?.classList.contains('flown')) { $('pc').classList.remove('flown', 'lifted'); $('pc').classList.add('back'); }
           ($('seeit') as HTMLAnchorElement).href = r.href;

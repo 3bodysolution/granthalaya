@@ -1,5 +1,5 @@
-// Sounds (browser only). One setting, on at first, kept in this browser and nowhere else: the speaker button on the "just landed" card
-// and the Sounds switch in Settings both change it. The only sound is the paper plane's (src/lib/plane.ts), made here from noise and
+// Sounds (browser only). One setting, on at first, kept in this browser and nowhere else, changed by the
+// Sounds switch in Settings, Profile. The only sound is the paper plane's (src/lib/plane.ts), made here from noise and
 // two soft notes: no files to load. Whatever goes wrong with sound, the save and the plane carry on without it.
 const KEY = 'sounds';
 let here: boolean | null = null;   // this page's own memory, only for browsers that refuse to keep it

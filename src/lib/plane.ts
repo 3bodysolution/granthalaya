@@ -3,9 +3,9 @@
 // landed, for about three and a half seconds. With reduced motion only the card shows, without a sound.
 // The cover is cut along its fold lines into flat pieces that all carry the same picture, each moved by one 2D matrix worked out here
 // (no browser 3D), so it looks the same everywhere. Folds, timing and paper edge: the approved design, poster-plane.
-import { playPlane, hush, soundsOn, setSounds } from './sounds';
+import { playPlane, hush } from './sounds';
 
-type Landing = { from: HTMLElement | null; title: string; cover?: string | null; color?: string | null; href: string; onAnother: () => void; onGone?: () => void };
+type Landing = { from: HTMLElement | null; title: string; cover?: string | null; color?: string | null; href: string; onGone?: () => void };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hexOk = (c?: string | null) => !!c && /^#[0-9a-f]{6}$/i.test(c);
@@ -168,10 +168,7 @@ async function fly(from: HTMLElement, to: HTMLElement) {
   setTimeout(() => { to.classList.remove('plane-hit'); badge.remove(); }, 2200);
 }
 
-const icon = (d: string) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>${d}</svg>`;
-const SPEAKER = { on: icon('<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/>'), off: icon('<path d="M16 10l4 4m0 -4l-4 4"/>') };
-
-/** the small card: "{title} just landed on your shelf", See it / Add another, and the speaker. It stays while pointed at or focused. */
+/** the small card: "{title} just landed on your shelf", and See it. It stays while pointed at or focused. */
 function card(o: Landing, color: string) {
   document.querySelectorAll('.landed').forEach((x) => x.remove());
   const el = document.createElement('div');
@@ -183,17 +180,8 @@ function card(o: Landing, color: string) {
   const line = document.createElement('p'); line.className = 'landed-t';
   const em = document.createElement('em'); em.textContent = o.title;
   line.append(em, ' just landed on your shelf.');
-  const acts = document.createElement('div'); acts.className = 'landed-a';
-  const see = document.createElement('a'); see.href = o.href; see.textContent = 'See it';
-  const again = document.createElement('button'); again.type = 'button'; again.textContent = 'Add another';
-  again.addEventListener('click', o.onAnother);
-  // the speaker: the same setting as the Sounds switch in Settings
-  const snd = document.createElement('button'); snd.type = 'button'; snd.className = 'landed-s';
-  const say = () => { const on = soundsOn(); snd.innerHTML = SPEAKER[on ? 'on' : 'off']; snd.setAttribute('aria-label', on ? 'Turn sounds off' : 'Turn sounds on'); snd.title = snd.getAttribute('aria-label')!; };
-  snd.addEventListener('click', (ev) => { setSounds(!soundsOn()); say(); if (ev.detail) snd.blur(); });   // (after a tap the card may leave again; the keyboard keeps its place)
-  say();
-  acts.append(see, again, snd);
-  body.append(eb, line, acts);
+  const see = document.createElement('a'); see.className = 'landed-a'; see.href = o.href; see.textContent = 'See it';
+  body.append(eb, line, see);
   el.append(c, body);
   document.body.appendChild(el);
   let over = false, inside = false, due = false, left = false;   // over: pointed at, inside: the keyboard is in it
