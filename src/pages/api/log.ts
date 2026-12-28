@@ -46,6 +46,30 @@ async function planeColor(ctx: APIContext, titleId: string): Promise<string | nu
   if (typeof data.cover_color === 'string' && /^#[0-9a-f]{6}$/i.test(data.cover_color)) return data.cover_color;
   return paletteFor(data.title ?? '', data.color).bg;
 }
+type Visit = { id: string; status: Status; rating: number | null; loved: boolean; started_on: string | null; finished_on: string | null; notes: string; spoiler: boolean; where_seen: string; again: boolean; created_at: string; updated_at: string };
+const VISIT = 'id, status, rating, loved, started_on, finished_on, notes, spoiler, where_seen, again, created_at, updated_at';
+
+/** what a second save changes on a visit that is already there. Nothing written is ever replaced by nothing: an empty review,
+ *  date or place leaves what was there, and a different review is added under the old one instead of over it. `auto` names the
+ *  dates the page filled in by itself (today), which never replace a date that was saved before. */
+function merged(cur: Visit, row: ReturnType<typeof fields>, b: Record<string, any>) {
+  const auto: string[] = Array.isArray(b.auto) ? b.auto : [];
+  const date = (name: 'started' | 'finished', saved: string | null, sent: string | null) => (saved && (auto.includes(name) || !sent) ? saved : sent);
+  const had = cur.notes?.trim() ?? '', sent = row.notes.trim();
+  const notes = !sent || had.includes(sent) ? cur.notes : sent.includes(had) ? row.notes : `${cur.notes}\n\n${row.notes}`;
+  return {
+    status: row.status,
+    rating: row.rating ?? cur.rating,
+    loved: row.loved || cur.loved,
+    started_on: date('started', cur.started_on, row.started_on),
+    // (fields() puts today when no finish date was sent: the saved one comes first)
+    finished_on: row.status === 'done' ? date('finished', cur.finished_on, isoDate(b.finished)) ?? row.finished_on : cur.finished_on,
+    notes,
+    spoiler: !sent ? cur.spoiler : notes === row.notes ? row.spoiler : cur.spoiler || row.spoiler,
+    where_seen: row.where_seen || cur.where_seen,
+  };
+}
+
 /** where an entry lives: a season is a part of its show's page */
 async function entryHref(ctx: APIContext, username: string, t: TitleBits) {
   if (t.kind === 'tv' && t.season != null && t.show_id) {
@@ -81,28 +105,38 @@ export const POST: APIRoute = async (ctx) => {
 
   const sb = ctx.locals.supabase;
   const row = { user_id: me.id, title_id: titleId, ...fields(b, t.kind, status) };
+  // every visit of yours to this title, newest first. If this can't be read, nothing is saved: saving blind makes second copies.
+  const { data: visits, error: readError } = await sb.from('logs').select(VISIT).eq('user_id', me.id).eq('title_id', titleId)
+    .order('logged_on', { ascending: false }).order('created_at', { ascending: false });
+  if (readError) return oops(dbMessage(readError));
+  const list = (visits ?? []) as Visit[];
   // a second save of the same title, in the same status, within 30 seconds is the first one again (a double tap, or a rating and a
-  // review sent one after the other): it fills in the entry that is there and makes no new one. "Watch it again" is never merged.
-  if (!row.again) {
-    const { data: recent } = await sb.from('logs').select('id').eq('user_id', me.id).eq('title_id', titleId).eq('status', row.status).eq('again', false)
-      .gte('created_at', new Date(Date.now() - 30_000).toISOString()).order('created_at', { ascending: false }).limit(1);
-    if (recent?.length) {
-      const fill: Record<string, unknown> = {};
-      if (row.rating != null) fill.rating = row.rating;
-      if (row.notes) { fill.notes = row.notes; if (row.spoiler) fill.spoiler = true; }
-      if (row.where_seen) fill.where_seen = row.where_seen;
-      if (row.started_on) fill.started_on = row.started_on;
-      if (Object.keys(fill).length) await sb.from('logs').update(fill).eq('id', recent[0].id).eq('user_id', me.id);
-      const [href, color] = await Promise.all([entryHref(ctx, me.username, t), planeColor(ctx, titleId)]);
-      return json({ ok: true, id: recent[0].id, href, color, merged: true });
+  // review sent one after the other). "Watch it again" counts only against another "again".
+  const lately = (t: string) => Date.parse(t) >= Date.now() - 30_000;
+  const double = list.find((v) => v.status === row.status && v.again === row.again && (lately(v.created_at) || lately(v.updated_at)));
+  // otherwise a title that isn't finished is updated where it is (the newest unfinished visit); only "again" makes a new one
+  const target = double ?? (row.again ? undefined : list.find((v) => v.status !== 'done'));
+  const answer = async (id: string, more: Record<string, unknown> = {}) => {
+    const [href, color] = await Promise.all([entryHref(ctx, me.username, t), planeColor(ctx, titleId!)]);
+    return json({ ok: true, id, href, color, ...more });
+  };
+  if (target) {
+    // a bookmark tap (nothing but "want") never changes what is already there
+    const tapOnly = status === 'want' && !('notes' in b) && !('rating' in b);
+    if (!tapOnly) {
+      const { error } = await sb.from('logs').update(merged(target, row, b)).eq('id', target.id).eq('user_id', me.id);
+      if (error) return oops(dbMessage(error));
     }
+    return answer(target.id, { merged: true });
+  }
+  if (!row.again && list.length) {
+    return json({ error: 'This is already on your shelf', already: true, href: await entryHref(ctx, me.username, t), verb: t.kind === 'film' || t.kind === 'tv' ? 'Watch it again' : 'Read it again' }, 409);
   }
   const { data, error } = await sb.from('logs').insert(row).select('id').single();
   if (error || !data) return oops(dbMessage(error));
   // the first season logged replaces "want to watch" on the whole show
   if (t.kind === 'tv' && t.season != null && t.show_id) await sb.from('logs').delete().eq('user_id', me.id).eq('title_id', t.show_id);
-  const [href, color] = await Promise.all([entryHref(ctx, me.username, t), planeColor(ctx, titleId)]);
-  return json({ ok: true, id: data.id, href, color });
+  return answer(data.id);
 };
 
 export const PATCH: APIRoute = async (ctx) => {

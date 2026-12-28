@@ -28,10 +28,10 @@ if (logId) {
 } else if (titleId && /^[0-9a-f-]{36}$/i.test(titleId)) {
   const { data: t } = await sb.from('titles').select('*').eq('id', titleId).maybeSingle<any>();
   if (t) {
-    const { data: mineNow } = await sb.from('logs').select('id').eq('user_id', me.id).eq('title_id', t.id).order('logged_on', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+    const { data: mineNow } = await sb.from('logs').select('id, status').eq('user_id', me.id).eq('title_id', t.id).order('logged_on', { ascending: false }).order('created_at', { ascending: false });
     const count = mineNow?.length ?? 0;
     // already on your shelf: change that entry. "Watch it again" (?again=1) is the only way to a second one.
-    if (count > 0 && params.get('again') !== '1') return Astro.redirect(`/add/?log=${mineNow![0].id}`);
+    if (count > 0 && params.get('again') !== '1') return Astro.redirect(`/add/?log=${(mineNow!.find((v) => v.status !== 'done') ?? mineNow![0]).id}`);
     start = { mode: 'title', kind: t.kind, title: t, again: params.get('again') === '1', status: params.get('again') === '1' ? 'done' : undefined, onShelf: count > 0 };
   }
 }
@@ -142,6 +142,13 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         </details>
 
         <p class="notice bad" id="saveerr" hidden></p>
+        <div class="notice already" id="already" role="group" aria-labelledby="already-h" hidden>
+          <p id="already-h" role="alert"></p>
+          <div class="already-b">
+            <a class="btn" id="already-open" href="/">Open it</a>
+            <button class="btn primary" type="button" id="already-again">Watch it again</button>
+          </div>
+        </div>
         <div class="stack" style="gap: 10px">
           <button class="btn primary big" type="submit" id="savebtn">Save to my shelf</button>
           <div class="after" id="after" hidden>
@@ -166,6 +173,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add[data-at="find"] [data-step="find"], #add[data-at="form"] [data-step="form"] { display: flex; animation: rise .5s var(--spring) backwards; }
   #add .small { font-size: 13px; }
   #add .center { text-align: center; align-items: center; }
+  #add .already[hidden] { display: none; }
+  #add .already { display: flex; flex-direction: column; gap: 10px; }
+  #add .already p { margin: 0; font-weight: 600; }
+  #add .already-b { display: flex; flex-wrap: wrap; gap: 10px; }
   #add .between { display: flex; justify-content: space-between; align-items: center; }
   #add .grow { flex: 1; min-width: 0; }
   #add .kinds[hidden] { display: none; }
@@ -350,6 +361,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     let rating = 0;
     let status = '';
     let saved = false;             // this title is on the shelf now: nothing on this page may send it again
+    const auto = new Set<string>();   // dates this page filled in by itself (today): they never replace a date saved before
+    const hideAlready = () => { $('already').hidden = true; };
 
     // what can be edited: everything in the form but its head (only the typed title and "Change" there), the message and the buttons
     const lock = (on: boolean) => {
@@ -370,8 +383,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     const setStatus = (s: string) => {
       status = s; root.dataset.status = s;
       root.querySelectorAll<HTMLElement>('#statuses [data-st]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.st === s)));
-      if (s === 'done' && !f('finished').value) f('finished').value = iso(new Date());
-      if ((s === 'reading' || s === 'watching') && !f('started').value) f('started').value = iso(new Date());
+      if (s === 'done' && !f('finished').value) { f('finished').value = iso(new Date()); auto.add('finished'); }
+      if ((s === 'reading' || s === 'watching') && !f('started').value) { f('started').value = iso(new Date()); auto.add('started'); }
     };
     function drawStatuses() {
       const list = STATUSES[kind];
@@ -414,6 +427,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         $('fixed').hidden = true; $('editable').hidden = false;
         f('title').value = t?.title ?? ''; f('creator').value = t?.creator ?? '';
       } else showPick(t);
+      hideAlready();
       at('form');
       if (isManual) f('title').focus();
     }
@@ -498,7 +512,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     $('change').addEventListener('click', () => { if (start.mode === 'edit') return; at('find'); ($('q') as HTMLInputElement).focus(); });
     $('startover').addEventListener('click', () => { if (start.mode === 'edit') { history.back(); return; }
       if (saved) { location.href = '/add/'; return; }   /* after a save, a fresh card */
-      form.reset(); rating = 0; paintStars(); at('find'); });
+      form.reset(); rating = 0; paintStars(); auto.clear(); hideAlready(); at('find'); });
     $('statuses').addEventListener('click', (ev) => { const b = (ev.target as Element).closest<HTMLElement>('[data-st]'); if (b) setStatus(b.dataset.st!); });
     root.querySelectorAll<HTMLButtonElement>('#stars button').forEach((b) => b.addEventListener('click', () => {
       const n = +b.dataset.n!;
@@ -506,7 +520,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       paintStars();
     }));
     $('loved').addEventListener('click', () => { const v = $('loved').getAttribute('aria-pressed') !== 'true'; $('loved').setAttribute('aria-pressed', String(v)); });
-    root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() - +b.dataset.day!); f('finished').value = iso(d); }));
+    root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() - +b.dataset.day!); f('finished').value = iso(d); auto.delete('finished'); }));
+    for (const n of ['started', 'finished']) f(n).addEventListener('input', () => auto.delete(n));
     $('remove')?.addEventListener('click', async () => {
       if (!confirmRemove()) return;
       const r = await fetch('/api/log', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: start.id }) }).then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site.' }));
@@ -520,16 +535,25 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       return false;
     }
 
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
+    form.addEventListener('submit', (ev) => { ev.preventDefault(); save(); });
+    // "Read it again" / "Watch it again": the same form, saved as a new visit today
+    $('already-again').addEventListener('click', () => save(true));
+    async function save(anew = false) {
       if (saved) return;
+      hideAlready();
       const err = $('saveerr'); err.hidden = true;
       const data: any = {
         status, rating: rating || null, loved: $('loved').getAttribute('aria-pressed') === 'true',
         started: f('started').value || null, finished: f('finished').value || null,
         again: f('again').checked, notes: (form.elements.namedItem('notes') as HTMLTextAreaElement).value, where: f('where').value,
-        spoiler: kind !== 'essay' && f('spoiler').checked,
+        spoiler: kind !== 'essay' && f('spoiler').checked, auto: [...auto],
       };
+      if (anew) {
+        const today = iso(new Date());
+        data.again = true; data.status = status === 'want' ? 'done' : status;
+        data.finished = data.status === 'done' ? today : null;
+        data.started = auto.has('started') || !(data.started <= today) ? (data.status === 'done' ? null : today) : data.started;
+      }
       if (start.mode === 'edit') { data.id = start.id; data.full = true; }
       else if (titleId) data.title = titleId;
       else if (manual) {
@@ -550,6 +574,16 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       const r = await fetch('/api/log', { method: start.mode === 'edit' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }));
       btn.disabled = false; btn.textContent = label; over.disabled = false;
+      if (!r.ok && r.already) {   // nothing was saved and nothing typed is touched: two ways on
+        restSoon(); lock(false);
+        $('already-h').textContent = r.error;
+        ($('already-open') as HTMLAnchorElement).href = r.href;
+        $('already-again').textContent = r.verb;
+        $('already').hidden = false;
+        $('already-again').focus({ preventScroll: true });
+        $('already').scrollIntoView({ block: 'nearest' });
+        return;
+      }
       if (!r.ok) { restSoon(); lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
       if (start.mode === 'edit') { navigate(r.href); return; }
       // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
@@ -562,7 +596,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
           ($('seeit') as HTMLAnchorElement).href = r.href;
           btn.hidden = true; $('after').hidden = false;
         } });
-    });
+    }
 
     // starting point
     setKind(kind);

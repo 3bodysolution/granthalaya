@@ -188,6 +188,12 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
       <div class="row"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="send">Send report</button></div>
     </form>
   </dialog>
+  <dialog class="box" id="already-box" aria-labelledby="already-box-h">
+    <form method="dialog">
+      <h2 id="already-box-h">This is already on your shelf</h2>
+      <div class="row"><button class="btn" value="close">Close</button><button class="btn" value="open">Open it</button><button class="btn primary" value="again" id="already-box-again">Watch it again</button></div>
+    </form>
+  </dialog>
   <div class="pageload" id="pageload" aria-hidden="true"><Drawn size={44} /></div>
 
   <dialog class="box" id="confirm-box" aria-labelledby="confirm-h">
@@ -201,6 +207,7 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
   <ShareDialog />
 
   <style>
+    #already-box .row { flex-wrap: wrap; }
     .skip:focus { position: fixed !important; left: 12px; top: 12px; width: auto; height: auto; clip: auto; z-index: 99; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; }
   </style>
 
@@ -279,9 +286,22 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
       try {
         const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
         const j = await r.json().catch(() => ({}));
+        if (!r.ok && j.already) return alreadyThere(j, data as Record<string, unknown>);
         if (!r.ok) { toast(j.error || 'That didn’t save. Please try again.'); return null; }
         return j;
       } catch { toast('Couldn’t reach the site. Check your connection.'); return null; }
+    }
+    // the title is already finished on your shelf: open it, or save this as a new visit today. Nothing was saved yet.
+    function alreadyThere(j: { href: string; verb: string }, data: Record<string, unknown>): Promise<any> {
+      const d = document.getElementById('already-box') as HTMLDialogElement;
+      d.querySelector('#already-box-again')!.textContent = j.verb;
+      d.returnValue = '';
+      d.showModal();
+      return new Promise((done) => d.addEventListener('close', () => {
+        if (d.returnValue === 'open') { navigate(j.href); return done(null); }
+        if (d.returnValue !== 'again') return done(null);
+        done(send('/api/log', 'POST', { ...data, again: true, status: data.status === 'want' ? 'done' : data.status }));
+      }, { once: true }));
     }
     function ask(title: string, text: string, ok: string): Promise<boolean> {
       const d = document.getElementById('confirm-box') as HTMLDialogElement;
