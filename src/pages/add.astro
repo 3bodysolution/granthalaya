@@ -124,6 +124,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
             <div class="quick"><button type="button" class="gchip" data-day="0">Today</button><button type="button" class="gchip" data-day="1">Yesterday</button></div>
           </div>
         </div>
+        <p class="notice bad" id="dateerr" role="alert" hidden></p>
 
         <label class="stack" style="gap: 8px">
           <span class="lbl" id="noteslbl">Review</span>
@@ -251,6 +252,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add .heart { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 23px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   #add .heart svg { width: 18px; height: 18px; }
   #add .heart[aria-pressed="true"] { background: var(--lat); border-color: var(--lat); color: var(--bg); }
+  #add #dateerr { margin-top: -10px; }
   #add .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   #add .quick { display: flex; gap: 6px; }
   #add .opts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; }
@@ -373,6 +375,18 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     let saved = false;             // this title is on the shelf now: nothing on this page may send it again
     const auto = new Set<string>();   // dates this page filled in by itself (today): they never replace a date saved before
     const hideAlready = () => { $('already').hidden = true; };
+    // the finish date can't be before the start date: said under the dates, and nothing is saved
+    const DATES = 'The finish date is before the start date';
+    const backwards = (s: string, started: string | null, finished: string | null) => s === 'done' && !!started && (finished || iso(new Date())) < started;
+    function sayDates(wrong: boolean) {
+      const e = $('dateerr');
+      if (wrong === !e.hidden) return;
+      e.textContent = wrong ? DATES : ''; e.hidden = !wrong;
+      for (const n of ['started', 'finished']) { const x = f(n); if (wrong) { x.setAttribute('aria-invalid', 'true'); x.setAttribute('aria-describedby', 'dateerr'); } else { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); } }
+    }
+    const checkDates = () => sayDates(backwards(status, f('started').value, f('finished').value));
+    // a start date the page filled in itself gives way to an earlier finish date you choose
+    const fit = () => { if (auto.has('started') && f('finished').value && f('finished').value < f('started').value) { f('started').value = ''; auto.delete('started'); } };
 
     // what can be edited: everything in the form but its head (only the typed title and "Change" there), the message and the buttons
     const lock = (on: boolean) => {
@@ -395,6 +409,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       root.querySelectorAll<HTMLElement>('#statuses [data-st]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.st === s)));
       if (s === 'done' && !f('finished').value) { f('finished').value = iso(new Date()); auto.add('finished'); }
       if ((s === 'reading' || s === 'watching') && !f('started').value) { f('started').value = iso(new Date()); auto.add('started'); }
+      if (s === 'done') fit();
+      checkDates();
     };
     function drawStatuses() {
       const list = STATUSES[kind];
@@ -494,6 +510,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       if (!onlyFilled || x.spoiler) f('spoiler').checked = x.spoiler;
       if (!onlyFilled) f('again').checked = x.again;
       if (manual) for (const n of HAND) if (x[n] !== undefined) f(n).value = x[n]!;
+      checkDates();
     }
     function note(text: string, ask: Draft | null) {
       asking = ask;
@@ -647,8 +664,8 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       paintStars();
     }));
     $('loved').addEventListener('click', () => { const v = $('loved').getAttribute('aria-pressed') !== 'true'; $('loved').setAttribute('aria-pressed', String(v)); });
-    root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() - +b.dataset.day!); f('finished').value = iso(d); auto.delete('finished'); }));
-    for (const n of ['started', 'finished']) f(n).addEventListener('input', () => auto.delete(n));
+    root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() - +b.dataset.day!); f('finished').value = iso(d); auto.delete('finished'); fit(); checkDates(); }));
+    for (const n of ['started', 'finished']) f(n).addEventListener('input', () => { auto.delete(n); if (f(n).value.startsWith('0')) return; if (n === 'finished') fit(); checkDates(); });   // (a year still being typed says nothing)
     $('remove')?.addEventListener('click', async () => {
       if (!confirmRemove()) return;
       const r = await fetch('/api/log', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: start.id }) }).then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site.' }));
@@ -691,6 +708,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         if (kind === 'tv' && !data.hit.season) { err.textContent = 'Which season?'; err.hidden = false; return; }
       } else if (pick) data.hit = pick;
       else { at('find'); return; }
+      if (backwards(data.status, data.started, data.finished)) { sayDates(true); f('finished').focus(); return; }
       const btn = $('savebtn') as HTMLButtonElement;
       if (btn.disabled) return;   // already saving: never send it twice
       const label = btn.textContent;
@@ -712,6 +730,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         $('already').scrollIntoView({ block: 'nearest' });
         return;
       }
+      if (!r.ok && r.dates) { restSoon(); lock(false); sayDates(true); f('finished').focus(); return; }
       if (!r.ok) {
         restSoon(); lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false;
         if (r.signedOut) {   // the sign-in ran out: sign in and come back to this title, with what was typed
@@ -753,6 +772,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         f('where').value = start.where ?? '';
         f('spoiler').checked = !!start.spoiler;
         auto.clear();                    // these are the saved dates
+        checkDates();                    // (an old entry with wrong dates opens, and says so)
         if (start.where) ($('morebox') as HTMLDetailsElement).open = true;
         ($('savebtn')).textContent = 'Save changes';
       } else if (start.again) {

@@ -31,6 +31,11 @@ function fields(b: Record<string, any>, kind: Kind, status: Status) {
   };
 }
 
+/** finished before it was started. Checked only when a person sends a date, never on a quick tap, so no button gets stuck on an old wrong date. */
+const backwards = (v: { status?: unknown; started_on?: unknown; finished_on?: unknown }) => v.status === 'done' && !!v.started_on && !!v.finished_on && String(v.finished_on) < String(v.started_on);
+const sentDates = (b: Record<string, any>) => 'started' in b || 'finished' in b;
+const datesWrong = () => json({ error: 'The finish date is before the start date', dates: true }, 400);
+
 type TitleBits = { kind: Kind; slug: string; season: number | null; show_id: string | null; cover_url?: string | null };
 async function kindOf(ctx: APIContext, titleId: string): Promise<TitleBits | null> {
   const { data } = await ctx.locals.supabase.from('titles').select('kind, slug, season, show_id, cover_url').eq('id', titleId).maybeSingle();
@@ -110,6 +115,7 @@ export const POST: APIRoute = async (ctx) => {
 
   const sb = ctx.locals.supabase;
   const row = { user_id: me.id, title_id: titleId, ...fields(b, t.kind, status) };
+  if (sentDates(b) && backwards(row)) return datesWrong();
   // every visit of yours to this title, newest first. If this can't be read, nothing is saved: saving blind makes second copies.
   const { data: visits, error: readError } = await sb.from('logs').select(VISIT).eq('user_id', me.id).eq('title_id', titleId)
     .order('logged_on', { ascending: false }).order('created_at', { ascending: false });
@@ -129,7 +135,9 @@ export const POST: APIRoute = async (ctx) => {
     // a bookmark tap (nothing but "want") never changes what is already there
     const tapOnly = status === 'want' && !('notes' in b) && !('rating' in b);
     if (!tapOnly) {
-      const { error } = await sb.from('logs').update(merged(target, row, b)).eq('id', target.id).eq('user_id', me.id);
+      const change = merged(target, row, b);
+      if (sentDates(b) && backwards(change)) return datesWrong();   // (a new finish date against the start date already saved)
+      const { error } = await sb.from('logs').update(change).eq('id', target.id).eq('user_id', me.id);
       if (error) return oops(dbMessage(error));
     }
     // a tap that moved an entry from one status to another can be undone
@@ -171,6 +179,7 @@ export const PATCH: APIRoute = async (ctx) => {
     const status = String(b.status ?? cur.status);
     if (!statusFits(kind, status) || (whole && status !== 'want')) return oops('Say where you are with it.');
     change = fields(b, kind, status);
+    if (backwards(change)) return datesWrong();
   } else if ('rating' in b) {
     // a quick rating from a title page: rating something means you've finished it
     if (kind === 'essay') return oops('Essays get a heart, not stars.');
@@ -186,6 +195,12 @@ export const PATCH: APIRoute = async (ctx) => {
       const day = isoDate(b.finished);
       if (!day) return oops('That date doesn’t look right.');
       if (cur.status === 'done') change.finished_on = day; else if (cur.status === 'want') change.logged_on = day; else change.started_on = day;
+      // only a date that is being changed: the review of an old entry with wrong dates can still be saved
+      const changed = day !== (cur.status === 'done' ? cur.finished_on : cur.started_on);
+      if (cur.status !== 'want' && changed) {
+        const next = { status: 'done', started_on: cur.started_on, finished_on: cur.finished_on, ...change };
+        if (backwards(next)) return datesWrong();
+      }
     }
   } else {
     // a quick status change from the entry page

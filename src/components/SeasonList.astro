@@ -59,7 +59,8 @@ const stars = (r?: number) => (r == null ? '' : '★'.repeat(Math.floor(r)) + (r
         )}
         {mode === 'owner' && m && (
           <form class="sl-edit" data-season-edit={m.logId}>
-            <label class="sl-day"><span>{m.status === 'done' ? 'Watched on' : m.status === 'want' ? 'Added on' : 'Started on'}</span><input type="date" name="day" value={m.day} required /></label>
+            <label class="sl-day"><span>{m.status === 'done' ? 'Watched on' : m.status === 'want' ? 'Added on' : 'Started on'}</span><input type="date" name="day" value={m.day} aria-describedby={`derr-${m.logId}`} required /></label>
+            <p class="sl-derr" id={`derr-${m.logId}`} role="alert" hidden></p>
             <label class="sl-review"><span>Review</span><textarea name="notes" rows="3" maxlength="10000" placeholder={`What did season ${s.n} leave you with?`}>{m.notes}</textarea></label>
             <div class="sl-actions">
               <button type="submit" class="btn">Save</button>
@@ -114,6 +115,8 @@ const stars = (r?: number) => (r == null ? '' : '★'.repeat(Math.floor(r)) + (r
   .sl-edit { display: flex; flex-direction: column; gap: 10px; max-width: 660px; }
   .sl-edit label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .sl-day { max-width: 220px; }
+  .sl-derr { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #B4473B; background: color-mix(in srgb, #B4473B 8%, var(--card)); font-size: 14px; }
+  .sl-derr[hidden] { display: none; }
   .sl-edit input, .sl-edit textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 40px; transition: border-color .2s ease; }
   .sl-edit textarea { resize: vertical; line-height: 1.55; }
   .sl-edit input:focus, .sl-edit textarea:focus { border-color: var(--lat); outline: none; }

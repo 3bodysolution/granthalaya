@@ -348,11 +348,12 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
       }
       (b as HTMLButtonElement).disabled = on;
     }
-    async function send(path: string, method: string, data: unknown) {
+    async function send(path: string, method: string, data: unknown, said?: (j: any) => boolean) {
       try {
         const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok && j.already) return alreadyThere(j, data as Record<string, unknown>);
+        if (!r.ok && said?.(j)) return null;   // (the caller says it in its own place)
         if (!r.ok) { toast(j.error || 'That didn’t save. Please try again.'); return null; }
         return j;
       } catch { toast('Couldn’t reach the site. Check your connection.'); return null; }
@@ -689,7 +690,14 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
       ev.preventDefault();
       const btn = f.querySelector<HTMLButtonElement>('button[type="submit"]')!;
       busy(btn, true);
-      const r = await send('/api/log', 'PATCH', { id: f.dataset.seasonEdit, notes: (f.elements.namedItem('notes') as HTMLTextAreaElement).value, finished: (f.elements.namedItem('day') as HTMLInputElement).value });
+      const wrong = f.querySelector<HTMLElement>('.sl-derr'), date = f.elements.namedItem('day') as HTMLInputElement;
+      if (wrong) wrong.hidden = true;
+      date.removeAttribute('aria-invalid');
+      const r = await send('/api/log', 'PATCH', { id: f.dataset.seasonEdit, notes: (f.elements.namedItem('notes') as HTMLTextAreaElement).value, finished: date.value }, (j) => {
+        if (!j.dates || !wrong) return false;
+        wrong.textContent = j.error; wrong.hidden = false; date.setAttribute('aria-invalid', 'true'); date.focus();
+        return true;
+      });
       busy(btn, false);
       if (r) toast('Saved');
     }, true);
