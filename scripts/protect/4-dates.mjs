@@ -1,5 +1,5 @@
 // 4. Nothing is finished before it was started: said under the dates, refused by the server, and no quick button gets stuck.
-import { ASHA, TITLE, KINDS, browse, small, today } from './harness.mjs';
+import { ASHA, TITLE, KINDS, browse, small, screens, today } from './harness.mjs';
 
 const MSG = 'The finish date is before the start date';
 const bad = { started: '2020-12-20', finished: '2020-01-02' };
@@ -44,7 +44,7 @@ export default async function dates(site, t) {
     t.check('and the date corrected', fix.status === 200 && site.logs()[0].finished_on === '2020-05-01', `${fix.status}`);
   });
 
-  for (const screen of ['desktop', 'pixel7']) {
+  for (const screen of screens()) {
     await t.group(`${screen}: the Add and edit pages`, async () => {
       site.reset();
       const b = await browse(site, { screen });

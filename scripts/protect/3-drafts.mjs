@@ -1,5 +1,5 @@
 // 3. A typed review is never lost: kept in this browser until it is saved, per account and title.
-import { ASHA, BELA, TITLE, KINDS, browse, byHand, small, DAY, ago } from './harness.mjs';
+import { ASHA, BELA, TITLE, KINDS, browse, byHand, small, screens, DAY, ago } from './harness.mjs';
 
 const WORDS = 'Words I have not saved yet';
 const stored = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('draft:v1:')).map((k) => [k, JSON.parse(localStorage.getItem(k))]));
@@ -11,7 +11,7 @@ const saved = (b) => b.page.waitForFunction(() => document.getElementById('saveb
 const addPage = (title) => `/add/?title=${title.id}`;
 
 export default async function drafts(site, t) {
-  for (const screen of ['desktop', 'pixel7']) {
+  for (const screen of screens()) {
     for (const kind of KINDS) {
       const title = TITLE[kind];
       await t.group(`${screen} ${kind}: refresh halfway, then save`, async () => {

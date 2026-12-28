@@ -81,6 +81,8 @@ export async function start(root = process.cwd()) {
 
 /* ——— browsers ——— */
 export const SCREENS = ['desktop', 'pixel7', 'iphone13', 'w360'];
+// the behaviour checks use a computer and a phone; --all (check-protect.mjs) runs them on every screen
+export const screens = () => (process.env.PROTECT_ALL ? SCREENS : ['desktop', 'pixel7']);
 const open = new Map();
 async function engine(kind) {
   if (!open.has(kind)) open.set(kind, kind === 'webkit' ? webkit.launch().catch(() => null) : chromium.launch());
@@ -105,7 +107,8 @@ export async function browse(site, { user = ASHA, screen = 'desktop', theme = 'l
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e.message)));
+  // (WebKit reports a picture still loading when the page moves on as an "access control" error: not an error of the page)
+  page.on('pageerror', (e) => { if (!/(\.png\b|\/api\/share\?).*due to access control checks/.test(e.message)) errors.push(String(e.message)); });
   const go = async (p) => { await page.goto(site.base + p, { waitUntil: 'load' }); await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {}); };
   return { ctx, page, go, signIn, signOut, errors, screen, theme, close: () => ctx.close() };
 }

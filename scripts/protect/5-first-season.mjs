@@ -1,5 +1,5 @@
 // 5. Logging the first season keeps what was written on the show: only a plain "want to watch" is taken away, and only after the season is saved.
-import { ASHA, TITLE, browse, small, today } from './harness.mjs';
+import { ASHA, TITLE, browse, small, screens, today } from './harness.mjs';
 
 const show = TITLE.show.id, one = TITLE.tv.id;
 
@@ -35,7 +35,7 @@ export default async function firstSeason(site, t) {
     const b = await site.call(ASHA, 'POST', '/api/log', { title: one, status: 'done', started: '2020-02-02', finished: '2020-01-01' });
     t.check('and also when its dates are refused', b.status === 400 && site.logs(show).length === 1, `${b.status}`);
   });
-  for (const screen of ['desktop', 'pixel7']) {
+  for (const screen of screens()) {
     await t.group(`${screen}: the words stay in sight`, async () => {
       site.reset([{ title_id: show, status: 'want', notes: 'Words on the show' }]);
       const b = await browse(site, { screen });

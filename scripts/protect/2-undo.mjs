@@ -1,5 +1,5 @@
 // 2. A tap that changes a status shows Undo, and Undo puts back exactly what was there. The review is never touched.
-import { ASHA, TITLE, browse, small, ago, today } from './harness.mjs';
+import { ASHA, TITLE, browse, small, screens, ago, today } from './harness.mjs';
 
 const full = { status: 'done', rating: 4.5, loved: false, started_on: '2020-02-01', finished_on: '2020-03-04', notes: 'My words', where_seen: 'at home' };
 const kept = (l) => JSON.stringify({ status: l.status, rating: l.rating, loved: l.loved, started_on: l.started_on, finished_on: l.finished_on, notes: l.notes });
@@ -16,7 +16,7 @@ export default async function undo(site, t) {
     ['book, title page', { title_id: TITLE.book.id, ...full }, TITLE.book.page, '.logpanel .tg:has-text("Reading")', 'reading'],
     ['TV season, title page', { title_id: TITLE.tv.id, ...full }, TITLE.tv.page, '.logpanel #s1 .sl-chip:has-text("Watching")', 'watching'],
   ];
-  for (const screen of ['desktop', 'pixel7']) {
+  for (const screen of screens()) {
     const b = await browse(site, { screen });
     for (const [name, log, page, button, status] of cases) {
       await t.group(`${screen}: ${name}`, async () => {

@@ -1,5 +1,5 @@
 // 1. No accidental second copies: whichever way a title is saved again, the server decides what happens to it.
-import { ASHA, TITLE, KINDS, DAY, ago, today, browse, byHand, small } from './harness.mjs';
+import { ASHA, TITLE, KINDS, DAY, ago, today, browse, byHand, small, screens } from './harness.mjs';
 
 const want = { status: 'want' };
 const doneStatus = 'done';
@@ -70,7 +70,7 @@ export default async function copies(site, t) {
     t.check('the Add page opens the newest unfinished visit', p.location === `/add/?log=${site.logs(TITLE.film).find((l) => l.status === 'dnf').id}`, p.location);
   });
 
-  for (const screen of ['desktop', 'pixel7']) {
+  for (const screen of screens()) {
     await t.group(`${screen}: "already on your shelf" on the Add page`, async () => {
       site.reset([{ title_id: TITLE.film.id, status: 'done', notes: 'Old words', finished_on: '2020-03-04' }]);
       const b = await browse(site, { screen });

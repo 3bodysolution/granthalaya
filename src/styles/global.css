@@ -347,7 +347,7 @@ dialog.box .reasons { display: flex; flex-direction: column; gap: 8px; margin: 6
 dialog.box .reasons label { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; }
 dialog.box .reasons input { accent-color: var(--lat); width: 17px; height: 17px; }
 dialog.box .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: 0 18px 30px -12px var(--shadow); animation: toastin .25s var(--spring); transition: opacity .15s ease, transform .15s ease; }
+.toast { position: fixed; left: 50%; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; bottom: 28px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: 0 18px 30px -12px var(--shadow); animation: toastin .25s var(--spring); transition: opacity .15s ease, transform .15s ease; }
 .toast.out { opacity: 0; transform: translate(-50%, 6px); }
 .toast .mk { width: 15px; height: 15px; }
 .toast .mk-fill { fill: currentColor; clip-path: none; }

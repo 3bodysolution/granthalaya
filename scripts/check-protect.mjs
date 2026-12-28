@@ -1,6 +1,7 @@
 // The checks that nothing on a shelf is doubled or lost, with pretend accounts and a pretend database (never the real one).
 //   node scripts/check-protect.mjs              all of them
 //   node scripts/check-protect.mjs --only 1,3   some of them
+//   node scripts/check-protect.mjs --all        on every screen (desktop, Pixel 7, iPhone 13, 360px)
 //   node scripts/check-protect.mjs --root ../old-copy   against another copy of the site (to see that they catch the old problems)
 // npm run check:site runs it too.
 import fs from 'node:fs';
@@ -28,6 +29,7 @@ export async function runProtect({ only, root = process.cwd() } = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === url.fileURLToPath(import.meta.url)) {
   const opt = (f) => { const i = process.argv.indexOf(f); return i < 0 ? undefined : process.argv[i + 1]; };
+  if (process.argv.includes('--all')) process.env.PROTECT_ALL = '1';
   const t = await runProtect({ only: opt('--only')?.split(','), root: opt('--root') });
   console.log(`\n${t.passed} passed, ${t.failed.length} failed.`);
   for (const f of t.failed) console.log(`  - ${f}`);
