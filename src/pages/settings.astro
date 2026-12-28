@@ -316,6 +316,7 @@ const tabs = [['profile', 'Profile'], ['privacy', 'Privacy'], ['data', 'Data'], 
 <script>
   import { navigate } from 'astro:transitions/client';
   import { soundsOn, setSounds } from '../lib/sounds';
+  import { clearDrafts } from '../lib/drafts';
   function setup() {
     const root = document.querySelector<HTMLElement>('.panels');
     if (!root || root.dataset.ready) return;
@@ -614,7 +615,7 @@ const tabs = [['profile', 'Profile'], ['privacy', 'Privacy'], ['data', 'Data'], 
     del.addEventListener('click', async () => {
       busy(del, true);
       const r = await fetch('/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: confirm.value.trim().toLowerCase().replace(/^@/, '') }) }).then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site.' }));
-      if (r.ok) { location.href = '/?deleted=1'; return; }
+      if (r.ok) { clearDrafts(document.body.dataset.uid ?? ''); location.href = '/?deleted=1'; return; }
       delErr.textContent = r.error || 'That didn’t save. Please try again.'; delErr.hidden = false; busy(del, false);
     });
   }

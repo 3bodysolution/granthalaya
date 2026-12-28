@@ -89,7 +89,7 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
   </script>
   <ClientRouter />
 </head>
-<body>
+<body data-uid={me?.id}>
   <a class="sr skip" href="#main">Skip to content</a>
   <div class="site-wrap">
     <header class="site">
@@ -215,6 +215,18 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
   <script>
     import { navigate } from 'astro:transitions/client';
     import { statusLabel } from '../lib/kinds';
+    import { clearDrafts, removeOldDrafts, signedIn } from '../lib/drafts';
+
+    // ——— unsaved words kept in this browser (lib/drafts.ts) ———
+    document.addEventListener('astro:page-load', () => {
+      removeOldDrafts();
+      const uid = document.body.dataset.uid;
+      if (uid) signedIn(uid);
+    });
+    document.addEventListener('submit', (ev) => {
+      const uid = document.body.dataset.uid;
+      if (uid && (ev.target as Element).closest('form[action="/auth/signout"]')) clearDrafts(uid);
+    }, true);
 
     // ——— light / dark ———
     document.addEventListener('click', (ev) => {

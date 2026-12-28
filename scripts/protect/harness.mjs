@@ -43,7 +43,8 @@ export async function start(root = process.cwd()) {
   const stop = async () => { child.kill(); await fake.close(); };
 
   const sessions = new Map();
-  const session = (user) => sessions.get(user.id) ?? sessions.set(user.id, fake.signIn(user, api)).get(user.id);
+  // (a new one if that account has logged out since)
+  const session = (user) => (fake.known(sessions.get(user.id)?.token) ? sessions : sessions.set(user.id, fake.signIn(user, api))).get(user.id);
 
   /** a fresh shelf: two accounts and the pretend catalogue; `logs` are what is already saved */
   function reset(logs = []) {

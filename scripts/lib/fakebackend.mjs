@@ -193,6 +193,7 @@ export function fakeBackend() {
   return {
     db, table, seed, reset, signIn, state,
     revoke: (token) => tokens.delete(token),
+    known: (token) => tokens.has(token),
     listen: () => new Promise((done) => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`))),
     close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }),
   };

@@ -88,6 +88,8 @@ export const POST: APIRoute = async (ctx) => {
   if (res) return res;
   const b = await body<Record<string, any>>(ctx.request);
   if (!b) return oops('Nothing to save.');
+  // the Add page says whose page it is: words typed by one account never land on another's shelf
+  if (typeof b.as === 'string' && b.as !== me.id) return oops('You’re signed in to another account now. Reload the page.', 409);
 
   // which title: one already in the catalogue, or something just found
   let titleId: string | undefined = typeof b.title === 'string' && /^[0-9a-f-]{36}$/i.test(b.title) ? b.title : undefined;
@@ -150,6 +152,7 @@ export const PATCH: APIRoute = async (ctx) => {
   if (res) return res;
   const b = await body<Record<string, any>>(ctx.request);
   if (!b || typeof b.id !== 'string') return oops('Nothing to change.');
+  if (typeof b.as === 'string' && b.as !== me.id) return oops('You’re signed in to another account now. Reload the page.', 409);
   const sb = ctx.locals.supabase;
   const { data: cur } = await sb.from('logs').select('id, user_id, status, rating, loved, started_on, finished_on, title:titles(kind, slug, season, show_id)').eq('id', b.id).eq('user_id', me.id).maybeSingle<any>();
   if (!cur) return oops('Couldn’t find that.', 404);

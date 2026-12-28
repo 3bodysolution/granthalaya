@@ -43,7 +43,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
 ---
 <Base title={start.mode === 'edit' ? 'Edit' : 'Add'} active="add" noindex>
   <section class="pad wrap">
-    <div id="add" class="box rise" data-start={JSON.stringify(start)} data-statuses={JSON.stringify(STATUSES)} data-me={me.username}>
+    <div id="add" class="box rise" data-start={JSON.stringify(start)} data-statuses={JSON.stringify(STATUSES)} data-me={me.username} data-uid={me.id}>
       <h1 class="serif h">{heading}</h1>
 
       <!-- 1. what kind, and find it -->
@@ -90,6 +90,14 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         </div>
         <div class="kinds" id="mkinds" role="tablist" aria-label="What is it" hidden>
           {kinds.map(([k, label]) => <button type="button" role="tab" data-kind={k} aria-selected={k === start.kind ? 'true' : 'false'}>{label}</button>)}
+        </div>
+
+        <div class="notice draft" id="draftnote" role="group" aria-labelledby="draft-h" hidden>
+          <p id="draft-h" role="status"></p>
+          <div class="already-b">
+            <button class="btn primary" type="button" id="draft-use" hidden>Use what I typed</button>
+            <button class="btn" type="button" id="draft-discard">Discard</button>
+          </div>
         </div>
 
         <div class="stack" style="gap: 10px">
@@ -173,9 +181,10 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   #add[data-at="find"] [data-step="find"], #add[data-at="form"] [data-step="form"] { display: flex; animation: rise .5s var(--spring) backwards; }
   #add .small { font-size: 13px; }
   #add .center { text-align: center; align-items: center; }
-  #add .already[hidden] { display: none; }
-  #add .already { display: flex; flex-direction: column; gap: 10px; }
-  #add .already p { margin: 0; font-weight: 600; }
+  #add .already[hidden], #add .draft[hidden], #add .draft [hidden] { display: none; }
+  #add .already, #add .draft { display: flex; flex-direction: column; gap: 10px; }
+  #add .already p, #add .draft p { margin: 0; font-weight: 600; }
+  #add #saveerr a { margin-left: 10px; vertical-align: middle; }
   #add .already-b { display: flex; flex-wrap: wrap; gap: 10px; }
   #add .between { display: flex; justify-content: space-between; align-items: center; }
   #add .grow { flex: 1; min-width: 0; }
@@ -332,6 +341,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
   import { navigate } from 'astro:transitions/client';
   import { land } from '../lib/plane';
   import { readySound, restSoon } from '../lib/sounds';
+  import { titleKey, readDraft, writeDraft, removeDraft, type Draft, type DraftFields } from '../lib/drafts';
   type Kind = 'book' | 'film' | 'tv' | 'essay';
   const ICONS: Record<string, string> = {
     want: '<path d="M18 7v14l-6-4-6 4V7a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4z"/>',
@@ -432,6 +442,114 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       if (isManual) f('title').focus();
     }
 
+    /* ——— what you haven't saved yet, kept in this browser (lib/drafts.ts) ——— */
+    const uid: string = root.dataset.uid!;
+    const here = new AbortController();          // this page's listeners go with it
+    let key = '';                                // the draft this form writes to
+    let touched = false;                         // something was typed or chosen here
+    let unkept = false;                          // the last write failed (storage blocked or full)
+    let asking: Draft | null = null;             // a draft waiting for "use it or not"
+    let writeTimer = 0, wroteAt = 0;
+    const notes = () => form.elements.namedItem('notes') as HTMLTextAreaElement;
+    const HAND = ['title', 'creator', 'year', 'pages', 'runtime', 'season', 'link'] as const;
+    const fieldsNow = (): DraftFields => ({
+      status, rating, loved: $('loved').getAttribute('aria-pressed') === 'true', started: f('started').value, finished: f('finished').value, auto: [...auto],
+      notes: notes().value, where: f('where').value, spoiler: f('spoiler').checked, again: f('again').checked,
+      ...(manual ? { kind, ...Object.fromEntries(HAND.map((n) => [n, f(n).value])) } : {}),
+    });
+    // the saved entry this page was made with, in the same shape
+    const base: string | null = start.mode !== 'edit' ? null : JSON.stringify([start.status, start.rating ?? 0, !!start.loved, start.started ?? '', start.finished ?? '', start.notes ?? '', start.where ?? '', !!start.spoiler, !!start.again]);
+    // is there anything here that isn't saved anywhere else? (dates the page filled in itself don't count)
+    const worth = (x: DraftFields) => {
+      const date = (n: 'started' | 'finished') => (x.auto.includes(n) ? '' : x[n]);
+      if (start.mode === 'edit') return JSON.stringify([x.status, x.rating, x.loved, date('started') || (start.started ?? ''), date('finished') || (start.finished ?? ''), x.notes, x.where, x.spoiler, x.again]) !== base;
+      return !!(x.notes || x.rating || x.loved || x.where || x.spoiler || date('started') || date('finished') || x.status !== 'done' || x.again !== !!start.again || HAND.some((n) => n !== 'season' && x[n]));
+    };
+    // where to come back to this form: after a refresh, or after signing in again
+    const returnTo = () => start.mode === 'edit' ? `/add/?log=${start.id}` : start.mode === 'title' ? `/add/?title=${start.title.id}${start.again ? '&again=1' : ''}` : key ? `/add/?draft=${encodeURIComponent(key)}` : '/add/';
+    const address = (to: string) => { if (start.mode === 'new' && location.pathname.startsWith('/add') && location.pathname + location.search !== to) history.replaceState(history.state, '', to); };
+    function keep() {
+      clearTimeout(writeTimer);
+      if (!key || !touched || saved || asking) return;
+      const x = fieldsNow();
+      if (!worth(x)) { removeDraft(uid, key); unkept = false; return; }
+      unkept = !writeDraft(uid, key, { f: x, base, pick: manual || titleId ? null : pick, manual });
+      wroteAt = Date.now();
+      if (!unkept) address(returnTo());
+    }
+    // not on every key press: a moment after you stop (and at least every few seconds while you go on)
+    const soon = () => { touched = true; clearTimeout(writeTimer); if (Date.now() - wroteAt > 5000 && wroteAt) keep(); else { wroteAt ||= Date.now(); writeTimer = window.setTimeout(keep, 800); } };
+    const forget = () => { clearTimeout(writeTimer); touched = false; unkept = false; removeDraft(uid, key); if (start.title) removeDraft(uid, titleKey(start.title)); };
+
+    function putBack(x: DraftFields, onlyFilled = false) {
+      if (!onlyFilled || x.status !== 'done') setStatus(x.status);
+      if (!onlyFilled || x.rating) { rating = x.rating; paintStars(); }
+      if (!onlyFilled || x.loved) $('loved').setAttribute('aria-pressed', String(x.loved));
+      for (const n of ['started', 'finished'] as const) {
+        if (onlyFilled && (!x[n] || x.auto.includes(n))) continue;
+        f(n).value = x[n]; if (x.auto.includes(n)) auto.add(n); else auto.delete(n);
+      }
+      if (!onlyFilled || x.notes) notes().value = x.notes;
+      if (!onlyFilled || x.where) { f('where').value = x.where; if (x.where) ($('morebox') as HTMLDetailsElement).open = true; }
+      if (!onlyFilled || x.spoiler) f('spoiler').checked = x.spoiler;
+      if (!onlyFilled) f('again').checked = x.again;
+      if (manual) for (const n of HAND) if (x[n] !== undefined) f(n).value = x[n]!;
+    }
+    function note(text: string, ask: Draft | null) {
+      asking = ask;
+      $('draftnote').hidden = false;
+      $('draft-use').hidden = !ask;
+      lock(!!ask);                       // answer first: nothing typed now would be kept
+      $('draftnote').inert = false;
+      ($('savebtn') as HTMLButtonElement).disabled = !!ask;
+      $('draft-h').textContent = '';     // (written a moment later, so a screen reader hears it)
+      setTimeout(() => { $('draft-h').textContent = text; if (ask) $('draft-use').focus(); }, 40);
+    }
+    const noNote = () => { asking = null; $('draftnote').hidden = true; lock(false); ($('savebtn') as HTMLButtonElement).disabled = false; };
+    let blank: DraftFields;                      // the form before anything was typed
+    /** the form now stands for this title: bring back what was typed for it, or take what is typed along to it */
+    function arrive(next: string) {
+      if (next === key) return;
+      keep();
+      const old = key; key = next;
+      let d = readDraft(uid, key), fromNew = false;
+      // words typed before this title was on the shelf are still its words
+      if (!d && start.mode === 'edit') { d = readDraft(uid, titleKey(start.title)); fromNew = !!d; }
+      if (!d) { if (old && touched) { removeDraft(uid, old); keep(); } return; }
+      const changed = start.mode === 'edit' && d.base !== base;
+      if (changed) {
+        note('We kept what you hadn’t saved. The saved entry has changed since. Use what you typed?', { ...d, manual: fromNew });
+      } else {
+        putBack(d.f);
+        touched = true;
+        note('We kept what you hadn’t saved', null);
+      }
+    }
+    $('draft-use').addEventListener('click', () => {
+      const d = asking!; noNote();
+      putBack(d.f, !!d.manual);          // (words from before it was on the shelf: only what was filled in)
+      touched = true; keep();
+      note('We kept what you hadn’t saved', null);
+      notes().focus({ preventScroll: true });
+    });
+    $('draft-discard').addEventListener('click', () => {
+      noNote(); forget();
+      putBack(blank);
+      if (start.mode === 'new') address('/add/');
+      notes().focus({ preventScroll: true });
+    });
+    form.addEventListener('input', soon);
+    form.addEventListener('change', soon);
+    form.addEventListener('click', (ev) => { if ((ev.target as Element).closest('#statuses [data-st], #stars button, #loved, [data-day]')) soon(); });
+    // leaving: keep it now; only if it cannot be kept and there are words, the browser asks first
+    const wordsAtRisk = () => { keep(); return !saved && touched && unkept && (notes().value.trim() !== (start.notes ?? '').trim() || (manual && !!f('title').value.trim())); };
+    window.addEventListener('beforeunload', (ev) => { if (wordsAtRisk()) ev.preventDefault(); }, { signal: here.signal });
+    window.addEventListener('pagehide', keep, { signal: here.signal });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); }, { signal: here.signal });
+    // a link inside the site: the same, by handing the visit to the browser so it can ask
+    document.addEventListener('astro:before-preparation', (ev) => { if (wordsAtRisk()) ev.preventDefault(); }, { signal: here.signal });
+    document.addEventListener('astro:before-swap', () => { keep(); here.abort(); }, { signal: here.signal, once: true });
+
     // search
     let timer = 0, seq = 0;
     // a cover address comes from outside, so it goes on through the DOM and only if it is a plain web address (never into a style attribute string)
@@ -496,11 +614,13 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
           pick = { ...r.show, seasons: undefined, season: s.n, episodes: s.episodes, year: s.year ?? r.show.year, cover: s.cover ?? r.show.cover };
           titleId = null;
           toForm(pick);
+          arrive(titleKey(pick));
         }));
         return;
       }
       pick = h; titleId = null;
       toForm(h);
+      arrive(titleKey(h));
     }
 
     // wire up
@@ -508,11 +628,18 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     $('q').addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(search, 400); });
     if (start.mode === 'new') showRecent();
     $('find').addEventListener('submit', (ev) => { ev.preventDefault(); clearTimeout(timer); search(); });
-    $('manual').addEventListener('click', () => { pick = null; titleId = null; toForm({ title: ($('q') as HTMLInputElement).value.trim() }, true); });
+    $('manual').addEventListener('click', () => { pick = null; titleId = null; byHand(($('q') as HTMLInputElement).value.trim()); });
+    function byHand(title: string) {
+      const k = readDraft(uid, 'hand')?.f.kind as Kind | undefined;
+      if (k) setKind(k);
+      toForm({ title }, true);
+      arrive('hand');
+    }
     $('change').addEventListener('click', () => { if (start.mode === 'edit') return; at('find'); ($('q') as HTMLInputElement).focus(); });
     $('startover').addEventListener('click', () => { if (start.mode === 'edit') { history.back(); return; }
       if (saved) { location.href = '/add/'; return; }   /* after a save, a fresh card */
-      form.reset(); rating = 0; paintStars(); auto.clear(); hideAlready(); at('find'); });
+      keep(); noNote(); key = ''; touched = false; address('/add/');   // (what was typed stays kept under its title)
+      form.reset(); rating = 0; status = ''; $('loved').setAttribute('aria-pressed', 'false'); paintStars(); auto.clear(); hideAlready(); drawStatuses(); at('find'); });
     $('statuses').addEventListener('click', (ev) => { const b = (ev.target as Element).closest<HTMLElement>('[data-st]'); if (b) setStatus(b.dataset.st!); });
     root.querySelectorAll<HTMLButtonElement>('#stars button').forEach((b) => b.addEventListener('click', () => {
       const n = +b.dataset.n!;
@@ -525,7 +652,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     $('remove')?.addEventListener('click', async () => {
       if (!confirmRemove()) return;
       const r = await fetch('/api/log', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: start.id }) }).then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site.' }));
-      if (r.ok) navigate(r.href); else { $('saveerr').textContent = r.error; $('saveerr').hidden = false; }
+      if (r.ok) { forget(); saved = true; navigate(r.href); } else { $('saveerr').textContent = r.error; $('saveerr').hidden = false; }
     });
     function confirmRemove() {
       const b = $('remove');
@@ -539,14 +666,15 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
     // "Read it again" / "Watch it again": the same form, saved as a new visit today
     $('already-again').addEventListener('click', () => save(true));
     async function save(anew = false) {
-      if (saved) return;
+      if (saved || asking) return;
+      keep();
       hideAlready();
       const err = $('saveerr'); err.hidden = true;
       const data: any = {
         status, rating: rating || null, loved: $('loved').getAttribute('aria-pressed') === 'true',
         started: f('started').value || null, finished: f('finished').value || null,
         again: f('again').checked, notes: (form.elements.namedItem('notes') as HTMLTextAreaElement).value, where: f('where').value,
-        spoiler: kind !== 'essay' && f('spoiler').checked, auto: [...auto],
+        spoiler: kind !== 'essay' && f('spoiler').checked, auto: [...auto], as: uid,
       };
       if (anew) {
         const today = iso(new Date());
@@ -572,7 +700,7 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
       btn.disabled = true; btn.textContent = 'Saving…'; over.disabled = true; lock(true);
       if (start.mode !== 'edit' && !matchMedia('(prefers-reduced-motion: reduce)').matches) readySound();   // now, inside the tap: phones allow no sound later
       const r = await fetch('/api/log', { method: start.mode === 'edit' ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
-        .then((x) => x.json()).catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }));
+        .then(async (x) => ({ ...(await x.json()), signedOut: x.status === 401 })).catch(() => ({ error: 'Couldn’t reach the site. Check your connection and try again.' }));
       btn.disabled = false; btn.textContent = label; over.disabled = false;
       if (!r.ok && r.already) {   // nothing was saved and nothing typed is touched: two ways on
         restSoon(); lock(false);
@@ -584,8 +712,19 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         $('already').scrollIntoView({ block: 'nearest' });
         return;
       }
-      if (!r.ok) { restSoon(); lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false; return; }
-      if (start.mode === 'edit') { navigate(r.href); return; }
+      if (!r.ok) {
+        restSoon(); lock(false); if (was && root.contains(was)) was.focus({ preventScroll: true }); err.textContent = r.error || 'That didn’t save. Please try again.'; err.hidden = false;
+        if (r.signedOut) {   // the sign-in ran out: sign in and come back to this title, with what was typed
+          touched = true; keep();
+          const a = document.createElement('a');
+          a.className = 'btn'; a.textContent = 'Sign in'; a.setAttribute('data-astro-prefetch', 'false');
+          a.href = `/join/?next=${encodeURIComponent(returnTo())}`;
+          err.append(a); a.focus({ preventScroll: true });
+        }
+        return;
+      }
+      forget(); if (start.mode === 'new') address('/add/');
+      if (start.mode === 'edit') { saved = true; navigate(r.href); return; }
       // saved: the button says so and stays off (a second tap would add it twice), and the cover flies to My shelf
       saved = true; $('change').hidden = true;
       btn.disabled = true; btn.textContent = 'Saved';
@@ -613,12 +752,23 @@ const heading = start.mode === 'edit' ? 'Edit' : start.again ? 'Add it again' : 
         (form.elements.namedItem('notes') as HTMLTextAreaElement).value = start.notes ?? '';
         f('where').value = start.where ?? '';
         f('spoiler').checked = !!start.spoiler;
+        auto.clear();                    // these are the saved dates
         if (start.where) ($('morebox') as HTMLDetailsElement).open = true;
         ($('savebtn')).textContent = 'Save changes';
       } else if (start.again) {
         f('again').checked = true;
       }
-    } else at('find');
+      blank = fieldsNow();
+      arrive(start.mode === 'edit' ? `log-${start.id}` : titleKey(start.title) + (start.again ? '-again' : ''));
+    } else {
+      at('find');
+      blank = { status: 'done', rating: 0, loved: false, started: '', finished: iso(new Date()), auto: ['finished'], notes: '', where: '', spoiler: false, again: false };
+      // back after a refresh or a new sign-in: the title and what was typed for it
+      const k = new URLSearchParams(location.search).get('draft');
+      const d = k ? readDraft(uid, k) : null;
+      if (d && k === 'hand') byHand(d.f.title ?? '');
+      else if (d?.pick) { const p = d.pick as any; setKind(p.kind); pick = p; toForm(p); arrive(k!); }
+    }
   }
   document.addEventListener('astro:page-load', setup);
 </script>
