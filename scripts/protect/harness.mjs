@@ -47,7 +47,7 @@ export async function start(root = process.cwd()) {
 
   /** a fresh shelf: two accounts and the pretend catalogue; `logs` are what is already saved */
   function reset(logs = []) {
-    fake.reset(); sessions.clear();
+    fake.reset();
     const person = (u) => ({ id: u.id, username: u.username, display_name: u.name, avatar_url: null, is_private: false, featured: false, is_admin: false, username_changed_at: null });
     fake.seed({
       profiles: [person(ASHA), person(BELA)],

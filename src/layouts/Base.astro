@@ -194,6 +194,7 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
       <div class="row"><button class="btn" value="close">Close</button><button class="btn" value="open">Open it</button><button class="btn primary" value="again" id="already-box-again">Watch it again</button></div>
     </form>
   </dialog>
+  <div class="sr" id="say" role="status"></div>
   <div class="pageload" id="pageload" aria-hidden="true"><Drawn size={44} /></div>
 
   <dialog class="box" id="confirm-box" aria-labelledby="confirm-h">
@@ -213,6 +214,7 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
 
   <script>
     import { navigate } from 'astro:transitions/client';
+    import { statusLabel } from '../lib/kinds';
 
     // ——— light / dark ———
     document.addEventListener('click', (ev) => {
@@ -246,21 +248,73 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
 
     // ——— small actions on shelves: status, favourites, quick add, report, block ———
     const MARK = document.querySelector('#pageload .dr-fill')?.getAttribute('d') ?? '';
-    function toast(msg: string, opts: { mark?: boolean; action?: { label: string; run: () => void } } = {}) {
+    let closeToast: (() => void) | null = null;
+    function toast(msg: string, opts: { mark?: boolean; action?: { label: string; run: () => void }; ms?: number; gone?: () => void } = {}) {
+      closeToast?.();
       document.querySelectorAll('.toast').forEach((t) => t.remove());
       const t = document.createElement('div');
-      t.className = 'toast'; t.setAttribute('role', 'status');
+      t.className = 'toast';
+      // said from a region that is always on the page, so screen readers hear it
+      const say = document.getElementById('say');
+      if (say) { say.textContent = ''; setTimeout(() => { say.textContent = opts.action ? `${msg}. ${opts.action.label} is available: press Tab.` : msg; }, 50); }
       if (opts.mark && MARK) t.insertAdjacentHTML('beforeend', `<svg class="mk" viewBox="0 0 100 100" aria-hidden="true"><path class="mk-fill" fill-rule="evenodd" d="${MARK}"/></svg>`);
       const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
-      const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 160); };
+      let timer = 0, from: HTMLElement | null = null, reach = true;
+      const stop = () => { clearTimeout(timer); document.removeEventListener('keydown', key, true); if (closeToast === close) closeToast = null; };
+      const close = () => {
+        stop(); opts.gone?.();
+        if (t.contains(document.activeElement)) from?.focus({ preventScroll: true });
+        t.classList.add('out'); setTimeout(() => t.remove(), 160);
+      };
+      // with a button in it, the first Tab goes straight to that button (it sits at the very end of the page otherwise), and Tab again goes back
+      const key = (ev: KeyboardEvent) => {
+        const b = t.querySelector<HTMLButtonElement>('button');
+        if (ev.key !== 'Tab' || !b || !t.isConnected) return;
+        if (document.activeElement === b) { ev.preventDefault(); from?.focus({ preventScroll: true }); }
+        else if (reach) { ev.preventDefault(); reach = false; from = document.activeElement as HTMLElement; b.focus(); }
+      };
+      const wait = () => { clearTimeout(timer); timer = window.setTimeout(close, opts.ms ?? (opts.action ? 10000 : 3200)); };
       if (opts.action) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = opts.action.label;
         b.addEventListener('click', () => { close(); opts.action!.run(); });
         t.appendChild(b);
+        // it stays while the pointer or the keyboard is on it
+        t.addEventListener('pointerenter', () => clearTimeout(timer)); t.addEventListener('pointerleave', wait);
+        t.addEventListener('focusin', () => clearTimeout(timer)); t.addEventListener('focusout', wait);
+        document.addEventListener('keydown', key, true);
       }
       document.body.appendChild(t);
-      setTimeout(close, opts.action ? 5000 : 3200);
+      closeToast = () => { stop(); t.remove(); };   // replaced by a newer message: nothing it remembered is forgotten
+      wait();
     }
+    // ——— Undo after a tap changed the status of something on your shelf ———
+    // Kept for a few seconds in this tab, so it is offered again if the page reloads right after the tap.
+    type Undo = { id: string; msg: string; undo: unknown; path: string; at: number };
+    const UNDO_FOR = 10000;
+    const forget = () => { try { sessionStorage.removeItem('undoNext'); } catch (e) { /* storage */ } };
+    function undoNote(j: any, msg?: string): Undo {
+      const note = { id: j.id, msg: msg ?? `Marked as ${statusLabel(j.kind, j.status)}`, undo: j.undo, path: location.pathname, at: Date.now() };
+      try { sessionStorage.setItem('undoNext', JSON.stringify(note)); } catch (e) { /* storage */ }
+      return note;
+    }
+    function showUndo(note: Undo) {
+      toast(note.msg, { mark: true, ms: Math.max(4000, note.at + UNDO_FOR - Date.now()), gone: forget, action: { label: 'Undo', run: () => undo(note) } });
+    }
+    async function undo(note: Undo) {
+      forget();
+      if (!(await send('/api/log', 'PATCH', { id: note.id, restore: note.undo }))) return;
+      const panel = document.querySelector<HTMLElement>('.logpanel');
+      // an entry page shows the status in several places, so it is fetched again; a title page only needs its panel
+      if (!panel || location.pathname.includes('/library/')) { later({ msg: 'Put back as it was' }); (window as any).__keepPlace = scrollY; reload(); return; }
+      await refreshPanel(panel);
+      toast('Put back as it was', { mark: true });
+    }
+    document.addEventListener('astro:page-load', () => {
+      let note: Undo | null = null;
+      try { note = JSON.parse(sessionStorage.getItem('undoNext') || 'null'); } catch (e) { /* storage */ }
+      if (!note) return;
+      if (note.path === location.pathname && Date.now() - note.at < UNDO_FOR) showUndo(note); else forget();
+    });
     // a message to show once the page has reloaded (with Undo for something just saved)
     function later(note: { msg: string; redo?: string }) { try { sessionStorage.setItem('toastNext', JSON.stringify(note)); } catch (e) { /* storage */ } }
     document.addEventListener('astro:page-load', () => {
@@ -382,13 +436,13 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
         else if (fresh) panel.after(document.importNode(fresh, true));
       } catch { reload(); }
     }
-    async function inPanel(panel: HTMLElement, work: () => Promise<{ msg: string; mark?: boolean } | null>) {
+    async function inPanel(panel: HTMLElement, work: () => Promise<{ msg: string; mark?: boolean; undo?: Undo } | null>) {
       if (panel.dataset.working) return;
       panel.dataset.working = '1';
       try {
         const done = await work();
         await refreshPanel(panel);
-        if (done) toast(done.msg, { mark: done.mark });
+        if (done?.undo) showUndo(done.undo); else if (done) toast(done.msg, { mark: done.mark });
       } finally { delete panel.dataset.working; }
     }
     // show a status button as chosen straight away; the swap that follows confirms it
@@ -432,8 +486,12 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
         }
         const was = st.parentElement?.querySelector<HTMLElement>(':scope > [aria-pressed="true"]');
         choose(st);
-        if (panel) await inPanel(panel, async () => { await send('/api/log', 'PATCH', v); return null; });
-        else if (!(await send('/api/log', 'PATCH', v))) { if (was) choose(was); else st.setAttribute('aria-pressed', 'false'); }
+        if (panel) await inPanel(panel, async () => { const j = await send('/api/log', 'PATCH', v); return j?.undo ? { msg: '', undo: undoNote(j) } : null; });
+        else {
+          const j = await send('/api/log', 'PATCH', v);
+          if (!j) { if (was) choose(was); else st.setAttribute('aria-pressed', 'false'); }
+          else if (j.undo) showUndo(undoNote(j));
+        }
         return;
       }
       // Save (want to read / watch): the bookmark fills in, with a way to take it back
@@ -650,8 +708,10 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
         if (panel?.dataset.working) return;
         box.dataset.rating = String(v); paintStars(box, v);
         const save = async () => (src.id ? await send('/api/log', 'PATCH', { id: src.id, rating: v || null }) : await send('/api/log', 'POST', { ...src, status: 'done', rating: v }));
-        if (panel) await inPanel(panel, async () => { const j = await save(); if (src.id && j?.statusChanged === 'done') toast(`Rated, so it’s marked as ${j.kind === 'film' || j.kind === 'tv' ? 'watched' : 'read'}.`); return null; });
-        else if (await save()) reload();
+        // a rating can finish something: said, with a way back
+        const said = (j: any) => (j?.undo ? undoNote(j, `Rated, so it’s marked as ${j.kind === 'film' || j.kind === 'tv' ? 'watched' : 'read'}`) : undefined);
+        if (panel) await inPanel(panel, async () => { const u = said(await save()); return u ? { msg: '', undo: u } : null; });
+        else { const j = await save(); if (j) { said(j); reload(); } }
         return;
       }
       const lognew = el.closest<HTMLButtonElement>('[data-log-new]');
@@ -660,11 +720,12 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
         if (panel) {
           if (panel.dataset.working) return;
           choose(lognew);
-          await inPanel(panel, async () => { await send('/api/log', 'POST', JSON.parse(lognew.dataset.logNew!)); return null; });
+          await inPanel(panel, async () => { const j = await send('/api/log', 'POST', JSON.parse(lognew.dataset.logNew!)); return j?.undo ? { msg: '', undo: undoNote(j) } : null; });
           return;
         }
         busy(lognew, true);
-        if (await send('/api/log', 'POST', JSON.parse(lognew.dataset.logNew!))) reload(); else busy(lognew, false);
+        const j = await send('/api/log', 'POST', JSON.parse(lognew.dataset.logNew!));
+        if (j) { if (j.undo) undoNote(j); reload(); } else busy(lognew, false);
         return;
       }
       const write = el.closest<HTMLButtonElement>('[data-write]');

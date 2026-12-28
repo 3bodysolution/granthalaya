@@ -98,7 +98,7 @@ export function fakeBackend() {
   function seed(data) {
     for (const [t, rows] of Object.entries(data)) for (const r of rows) table(t).push(fill(t, r));
   }
-  function reset() { for (const k of Object.keys(db)) delete db[k]; state.failInsert.clear(); tokens.clear(); }
+  function reset() { for (const k of Object.keys(db)) delete db[k]; state.failInsert.clear(); }   // (who is signed in stays signed in)
 
   /** a signed-in session for a pretend account: the cookie the site expects, and a way to end it */
   function signIn(user, origin) {

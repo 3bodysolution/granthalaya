@@ -70,6 +70,9 @@ function merged(cur: Visit, row: ReturnType<typeof fields>, b: Record<string, an
   };
 }
 
+/** what Undo puts back after a tap changed a status (never the review) */
+const before = (v: Pick<Visit, 'status' | 'rating' | 'loved' | 'started_on' | 'finished_on'>) => ({ status: v.status, rating: v.rating == null ? null : Number(v.rating), loved: v.loved === true, started_on: v.started_on, finished_on: v.finished_on });
+
 /** where an entry lives: a season is a part of its show's page */
 async function entryHref(ctx: APIContext, username: string, t: TitleBits) {
   if (t.kind === 'tv' && t.season != null && t.show_id) {
@@ -127,7 +130,9 @@ export const POST: APIRoute = async (ctx) => {
       const { error } = await sb.from('logs').update(merged(target, row, b)).eq('id', target.id).eq('user_id', me.id);
       if (error) return oops(dbMessage(error));
     }
-    return answer(target.id, { merged: true });
+    // a tap that moved an entry from one status to another can be undone
+    const changed = !tapOnly && target.status !== row.status ? { undo: before(target), status: row.status, kind: t.kind } : {};
+    return answer(target.id, { merged: true, ...changed });
   }
   if (!row.again && list.length) {
     return json({ error: 'This is already on your shelf', already: true, href: await entryHref(ctx, me.username, t), verb: t.kind === 'film' || t.kind === 'tv' ? 'Watch it again' : 'Read it again' }, 409);
@@ -146,13 +151,19 @@ export const PATCH: APIRoute = async (ctx) => {
   const b = await body<Record<string, any>>(ctx.request);
   if (!b || typeof b.id !== 'string') return oops('Nothing to change.');
   const sb = ctx.locals.supabase;
-  const { data: cur } = await sb.from('logs').select('id, user_id, status, started_on, finished_on, title:titles(kind, slug, season, show_id)').eq('id', b.id).eq('user_id', me.id).maybeSingle<any>();
+  const { data: cur } = await sb.from('logs').select('id, user_id, status, rating, loved, started_on, finished_on, title:titles(kind, slug, season, show_id)').eq('id', b.id).eq('user_id', me.id).maybeSingle<any>();
   if (!cur) return oops('Couldn’t find that.', 404);
   const kind = cur.title.kind as Kind;
   const whole = wholeShow(cur.title);
 
   let change: Record<string, unknown>;
-  if (b.full === true) {
+  if (b.restore && typeof b.restore === 'object') {
+    // Undo: the status, rating, heart and dates exactly as they were. The review is not touched.
+    const was = b.restore as Record<string, unknown>;
+    const status = String(was.status ?? '');
+    if (!statusFits(kind, status) || (whole && status !== 'want')) return oops('That doesn’t fit this one.');
+    change = { status, rating: rating(was.rating), loved: was.loved === true, started_on: isoDate(was.started_on), finished_on: isoDate(was.finished_on) };
+  } else if (b.full === true) {
     // the whole entry, from the edit screen
     const status = String(b.status ?? cur.status);
     if (!statusFits(kind, status) || (whole && status !== 'want')) return oops('Say where you are with it.');
@@ -188,7 +199,8 @@ export const PATCH: APIRoute = async (ctx) => {
   if (error) return oops(dbMessage(error));
   // rating something that wasn't finished marks it finished: the page says so
   const statusChanged = change.status && change.status !== cur.status ? change.status : undefined;
-  return json({ ok: true, id: cur.id, href: await entryHref(ctx, me.username, cur.title), statusChanged, kind });
+  const tapped = b.full !== true && !b.restore && statusChanged;
+  return json({ ok: true, id: cur.id, href: await entryHref(ctx, me.username, cur.title), statusChanged, kind, ...(tapped ? { undo: before(cur), status: statusChanged } : {}) });
 };
 
 export const DELETE: APIRoute = async (ctx) => {

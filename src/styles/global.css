@@ -351,7 +351,7 @@ dialog.box .row { display: flex; justify-content: flex-end; gap: 10px; margin-to
 .toast.out { opacity: 0; transform: translate(-50%, 6px); }
 .toast .mk { width: 15px; height: 15px; }
 .toast .mk-fill { fill: currentColor; clip-path: none; }
-.toast button { margin: -6px -8px -6px 0; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.toast button { min-width: 44px; min-height: 40px; margin: -10px -10px -10px 0; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .toast button:hover { background: color-mix(in srgb, var(--bg) 14%, transparent); }
 @keyframes toastin { from { opacity: 0; transform: translate(-50%, 10px); } }
 @media (max-width: 780px) { .toast { bottom: 96px; } }
