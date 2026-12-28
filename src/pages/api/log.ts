@@ -36,6 +36,18 @@ const backwards = (v: { status?: unknown; started_on?: unknown; finished_on?: un
 const sentDates = (b: Record<string, any>) => 'started' in b || 'finished' in b;
 const datesWrong = () => json({ error: 'The finish date is before the start date', dates: true }, 400);
 
+/** "Want to watch" on a whole show goes once a season is logged, but only if it holds nothing except the save: no review, line, place,
+ *  date, like or comment. If any of that can't be read, it stays. */
+async function dropPlainShowSave(sb: APIContext['locals']['supabase'], userId: string, showId: string) {
+  const { data } = await sb.from('logs').select('*').eq('user_id', userId).eq('title_id', showId);
+  for (const l of data ?? []) {
+    if (l.status !== 'want' || l.rating != null || l.loved || l.notes || l.tagline || l.where_seen || l.started_on || l.finished_on || l.admin_hidden) continue;
+    const [likes, comments] = await Promise.all(['review_likes', 'review_comments'].map((t) => sb.from(t).select('log_id').eq('log_id', l.id).limit(1)));
+    if (likes.error || comments.error || likes.data?.length || comments.data?.length) continue;
+    await sb.from('logs').delete().eq('id', l.id).eq('user_id', userId);
+  }
+}
+
 type TitleBits = { kind: Kind; slug: string; season: number | null; show_id: string | null; cover_url?: string | null };
 async function kindOf(ctx: APIContext, titleId: string): Promise<TitleBits | null> {
   const { data } = await ctx.locals.supabase.from('titles').select('kind, slug, season, show_id, cover_url').eq('id', titleId).maybeSingle();
@@ -149,8 +161,8 @@ export const POST: APIRoute = async (ctx) => {
   }
   const { data, error } = await sb.from('logs').insert(row).select('id').single();
   if (error || !data) return oops(dbMessage(error));
-  // the first season logged replaces "want to watch" on the whole show
-  if (t.kind === 'tv' && t.season != null && t.show_id) await sb.from('logs').delete().eq('user_id', me.id).eq('title_id', t.show_id);
+  // the first season logged replaces "want to watch" on the whole show (only now that the season is saved)
+  if (t.kind === 'tv' && t.season != null && t.show_id) await dropPlainShowSave(sb, me.id, t.show_id);
   return answer(data.id);
 };
 

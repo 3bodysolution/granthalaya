@@ -50,6 +50,8 @@ export interface Entry {
     cardLine?: string;                    // the title's own line (TMDB's tagline, or one written by the AI), for cards and the footer
     /** a TV show folded from its season logs (see loadShelf): each season's newest visit, "Seasons 1–2 of 3", the average of rated seasons */
     seasons?: SeasonOnShelf[]; progress?: string; average?: number; total?: number;
+    /** words written on the whole show (not on a season) */
+    showNote?: { logId: string; text: string; tagline?: string; spoiler: boolean; date: Date };
   };
 }
 /** one season of a show on a shelf: its newest visit */
@@ -194,6 +196,7 @@ export function foldShow(show: Title, logs: Entry[]): Entry {
   }, logs[0].owner);
   const d = e.data;
   d.total = show.seasons ?? undefined;
+  if (want && (want.body.trim() || want.data.tagline)) d.showNote = { logId: want.logId, text: want.body, tagline: want.data.tagline, spoiler: want.data.spoiler, date: want.data.date };
   if (!seasonLogs.length) {
     // only saved as a whole show
     Object.assign(d, { status: want!.data.status, date: want!.data.date, private: want!.data.private, tagline: want!.data.tagline, spoiler: want!.data.spoiler, seasons: [] });
@@ -315,6 +318,8 @@ export function shelfReviews(shelf: Entry[]): ShelfReview[] {
   const out: ShelfReview[] = [];
   for (const e of shelf) {
     if (e.data.seasons?.length) {
+      const w = e.data.showNote;
+      if (w) out.push({ entry: e, logId: w.logId, text: w.text, tagline: w.tagline, spoiler: w.spoiler, loved: false, date: w.date, href: href(e) });
       for (const s of e.data.seasons) if (s.notes.trim() || s.tagline) {
         out.push({ entry: e, logId: s.logId, season: s.n, text: s.notes, tagline: s.tagline, spoiler: s.spoiler, rating: s.rating, loved: false, date: s.finished ?? s.date, href: `${href(e)}#s${s.n}` });
       }

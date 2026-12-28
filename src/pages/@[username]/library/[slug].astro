@@ -234,6 +234,23 @@ const line = d.cardLine ? { text: d.cardLine, source: d.title } : undefined;
               {social && <ReviewSocial logId={entry.logId} owner={{ id: profile.id, username: profile.username }} likes={social.likes} liked={social.liked} comments={social.comments} report={false} />}
             </div>
           )}
+          {isShow && d.showNote && (
+            <div class="mynotes rise d5" id="show-review">
+              <p class="eyebrow">{isMe ? 'My review of the show' : `${name}’s review of the show`}</p>
+              {d.showNote.spoiler && !isMe ? (
+                <SpoilerGate id={d.showNote.logId}>
+                  {d.showNote.tagline && <p class="tagl">{d.showNote.tagline}</p>}
+                  <div class="note" set:html={md(d.showNote.text)} />
+                </SpoilerGate>
+              ) : (
+                <>
+                  {d.showNote.tagline && <p class="tagl">{d.showNote.tagline}</p>}
+                  <div class="note" set:html={md(d.showNote.text)} />
+                </>
+              )}
+              {isMe && <a href={`/add/?log=${d.showNote.logId}`} class="note-edit">Edit</a>}
+            </div>
+          )}
           {isShow && seasonRows.length > 0 && (
             <div class="stack rise d5" style="gap: 4px">
               <p class="eyebrow seasons-h">Seasons</p>
@@ -449,6 +466,7 @@ const line = d.cardLine ? { text: d.cardLine, source: d.title } : undefined;
     .essay-page { padding-top: 36px; }
   }
   .mynotes { display: flex; flex-direction: column; gap: 10px; }
+  .note-edit { align-self: flex-start; display: inline-flex; align-items: center; min-height: 40px; min-width: 40px; font-size: 14px; font-weight: 600; color: var(--lat); }
   /* small plain headings; the uppercase eyebrow is kept for the main sections (review, behind the film, sits well next to) */
   .sub { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
   .mynotes .eyebrow { color: var(--lat); margin: 0; }

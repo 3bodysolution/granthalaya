@@ -2,6 +2,7 @@
 //   1. the main pages load
 //   1b. every address that saves, changes or removes something refuses a signed-out, empty request (never a crash, nothing is written)
 //   2. every list: its tile links open and its covers exist (a sample per list; add --full for every item)
+//   2c. nothing on a shelf is doubled or lost (pretend accounts on a pretend database, see check-protect.mjs)
 //   3. with only the public (anon) key, the database keeps private things private
 //
 //   npm run check:site
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { checkWidth, heldPages, phonePages, reportWidth } from './lib/widthcheck.mjs';
+import { runProtect } from './check-protect.mjs';
 
 try {
   for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
@@ -149,6 +151,15 @@ head('2b. Phone width (Pixel 7 and iPhone 13 profiles, 360 and 390px)');
   res.push(...await checkWidth(BASE, await heldPages(BASE, opt('--user', 'sarthak')), { widths: [360], hold: true }));
   for (const r of reportWidth(res)) fail(r.error ? `could not load on ${r.device} ${r.width}px (${r.error})` : `wider than the screen: ${Math.max(r.scrollWidth, r.innerWidth)}px on ${r.device} at ${r.width}px${r.hold ? ' (animations held at their first frame)' : ''}. Sticking out: ${r.offenders.slice(0, 3).map((o) => o.el + ' ' + o.right + 'px').join('; ') || 'unknown'}`, { check: '2b. Phone width', page: r.path, outside: !!r.error });
 }
+
+// ───────── 2c. nothing doubled or lost ─────────
+// A second copy of the site on a pretend database with pretend accounts (scripts/check-protect.mjs): the real database is not touched.
+head('2c. No second copies, Undo, drafts, dates, first season (pretend accounts)');
+try {
+  const t = await runProtect();
+  for (const f of t.failed) failures.push({ check: '2c. Protect', page: '-', msg: f, outside: false });
+  ok(`${t.passed} checks passed`);
+} catch (e) { fail(`could not run: ${String(e.message).split('\n')[0]}`, { check: '2c. Protect' }); }
 
 head('3. Privacy (public key only)');
 const url = process.env.PUBLIC_SUPABASE_URL, key = process.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY;
