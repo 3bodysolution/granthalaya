@@ -191,7 +191,8 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
   <dialog class="box" id="already-box" aria-labelledby="already-box-h">
     <form method="dialog">
       <h2 id="already-box-h">This is already on your shelf</h2>
-      <div class="row"><button class="btn" value="close">Close</button><button class="btn" value="open">Open it</button><button class="btn primary" value="again" id="already-box-again">Watch it again</button></div>
+      {/* (two Close buttons, one shown at a time: first on a computer, last on a phone, so the keyboard follows what is seen) */}
+      <div class="row"><button class="btn wide-only" value="close">Close</button><button class="btn" value="open">Open it</button><button class="btn primary" value="again" id="already-box-again">Watch it again</button><button class="btn phone-only" value="close">Close</button></div>
     </form>
   </dialog>
   <div class="sr" id="say" role="status"></div>
@@ -209,6 +210,14 @@ const onMyShelf = !!me && Astro.url.pathname.toLowerCase().startsWith(`/@${me.us
 
   <style>
     #already-box .row { flex-wrap: wrap; }
+    #already-box .phone-only { display: none; }
+    /* phones: two equal buttons and Close under them; a label too long for its half puts each button on its own row */
+    @media (max-width: 780px) {
+      #already-box .wide-only { display: none; }
+      #already-box .phone-only { display: inline-flex; flex-basis: 100%; }
+      #already-box .btn { flex-grow: 1; min-width: max-content; padding: 0 12px; }
+      #already-box .btn:not(.phone-only) { flex-basis: calc(50% - 5px); }
+    }
     .skip:focus { position: fixed !important; left: 12px; top: 12px; width: auto; height: auto; clip: auto; z-index: 99; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; }
   </style>
 

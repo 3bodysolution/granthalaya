@@ -1,11 +1,13 @@
 // A picture of every new message, on desktop, Pixel 7, iPhone 13 and 360px, light and dark, in .shots/protect/.
 // Each screen is also measured: nothing may be wider than it. Pretend accounts and a pretend database.
-//   node scripts/protect/pictures.mjs
+//   node scripts/protect/pictures.mjs                             every message
+//   node scripts/protect/pictures.mjs --only already-title-page   one of them
 import { measure } from '../lib/widthcheck.mjs';
 import { start, browse, byHand, closeBrowsers, shots, SCREENS, ASHA, TITLE, ago, DAY } from './harness.mjs';
 
 const site = await start();
 const problems = [];
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const done = (title, extra = {}) => ({ user_id: ASHA.id, title_id: title.id, status: 'done', created_at: ago(DAY), updated_at: ago(DAY), logged_on: ago(DAY).slice(0, 10), ...extra });
 const typed = async (b, words) => { await b.page.fill('textarea[name="notes"]', words); await b.page.waitForTimeout(1100); };
 
@@ -78,7 +80,7 @@ const scenes = {
 
 try {
   for (const screen of SCREENS) for (const theme of ['light', 'dark']) {
-    for (const [name, scene] of Object.entries(scenes)) {
+    for (const [name, scene] of Object.entries(scenes).filter(([n]) => !only || n === only)) {
       const b = await browse(site, { screen, theme, fonts: true });
       try {
         const sel = await scene(b);

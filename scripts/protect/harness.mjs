@@ -90,6 +90,11 @@ async function engine(kind) {
 }
 export async function closeBrowsers() { for (const b of open.values()) await (await b)?.close().catch(() => {}); open.clear(); }
 
+// The one message left out of "no script errors", on the iPhone browser only: the share window getting an entry's share picture (story.png and the
+// text that goes with it, /api/share), cut off because the page moved on. ShareDialog.astro handles that; WebKit reports it all the same.
+// The whole message must match, so any other error, or the same words about any other address, still fails the check.
+export const SHARE_CUT_OFF = /^\/localhost:\d+\/(@[\w-]+\/library\/[\w-]+\/story\.png\?w=540|api\/share\?entry=[\w-]+\/[\w-]+) due to access control checks\.$/;
+
 /** a page signed in as a pretend account, on a screen and theme. Nothing outside this computer is loaded (but the fonts). */
 export async function browse(site, { user = ASHA, screen = 'desktop', theme = 'light', fonts = false } = {}) {
   const d = screen === 'iphone13' ? devices['iPhone 13'] : devices['Pixel 7'];
@@ -107,8 +112,7 @@ export async function browse(site, { user = ASHA, screen = 'desktop', theme = 'l
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
-  // (WebKit reports a picture still loading when the page moves on as an "access control" error: not an error of the page)
-  page.on('pageerror', (e) => { if (!/(\.png\b|\/api\/share\?).*due to access control checks/.test(e.message)) errors.push(String(e.message)); });
+  page.on('pageerror', (e) => { if (!(browser.browserType().name() === 'webkit' && SHARE_CUT_OFF.test(e.message))) errors.push(String(e.message)); });
   const go = async (p) => { await page.goto(site.base + p, { waitUntil: 'load' }); await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {}); };
   return { ctx, page, go, signIn, signOut, errors, screen, theme, close: () => ctx.close() };
 }

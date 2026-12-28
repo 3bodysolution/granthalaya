@@ -124,7 +124,7 @@ export default async function drafts(site, t) {
       await b.go('/settings/');
       await b.page.click('header summary.avatar');
       await b.page.click('header button:has-text("Log out")');
-      await b.page.waitForLoadState('load');
+      await b.page.waitForURL((u) => !u.pathname.startsWith('/settings'));   // logged out for real, or the next check starts with a sign-in about to end
       t.check(`${screen}: signing out clears that account's drafts`, !(await stored(b.page)).length);
       await b.close();
     });

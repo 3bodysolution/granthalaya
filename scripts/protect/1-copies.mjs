@@ -98,6 +98,17 @@ export default async function copies(site, t) {
       await b.page.waitForSelector('#already-box[open]');
       t.check(`${screen}: a title page says it too`, (await b.page.textContent('#already-box-h')) === 'This is already on your shelf' && site.logs(TITLE.film).length === 1);
       t.check(`${screen}: its buttons are at least 40px`, !(await small(b.page, '#already-box .btn')).length);
+      const seen = () => b.page.$$eval('#already-box .btn', (els) => els.filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
+      const btns = await seen(), order = btns.map((x) => x.t).join();
+      if (screen === 'desktop') t.check('desktop: Close, Open it, Watch it again on one row', order === 'Close,Open it,Watch it again' && new Set(btns.map((x) => x.y)).size === 1, JSON.stringify(btns));
+      else {
+        const [o, a, c] = btns;
+        t.check(`${screen}: Open it and Watch it again side by side at equal width, Close below at full width`, order === 'Open it,Watch it again,Close' && o.y === a.y && Math.abs(o.w - a.w) <= 1 && c.y > o.y && c.x === o.x && Math.abs(c.w - (a.x + a.w - o.x)) <= 1, JSON.stringify(btns));
+        await b.page.$eval('#already-box-again', (e) => { e.textContent = 'A label much too long for half'; });
+        const long = await seen();
+        t.check(`${screen}: a label that does not fit stacks all three at full width`, new Set(long.map((x) => x.y)).size === 3 && new Set(long.map((x) => x.w)).size === 1 && !(await b.page.$eval('#already-box', (e) => e.scrollWidth > e.clientWidth)), JSON.stringify(long));
+        await b.page.$eval('#already-box-again', (e) => { e.textContent = 'Watch it again'; });
+      }
       await b.page.click('#already-box-again');
       await b.page.waitForSelector('#already-box[open]', { state: 'detached' }).catch(() => {});
       await b.page.waitForTimeout(800);
